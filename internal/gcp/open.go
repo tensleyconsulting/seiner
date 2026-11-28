@@ -37,6 +37,7 @@ import (
 	"github.com/tensleyconsulting/seiner/internal/gcp/adapters/workspace"
 	"github.com/tensleyconsulting/seiner/internal/gcp/adapters/workstations"
 	"github.com/tensleyconsulting/seiner/internal/gcp/lazy"
+	"github.com/tensleyconsulting/seiner/internal/gcp/regions"
 	"github.com/tensleyconsulting/seiner/internal/model"
 )
 
@@ -156,15 +157,17 @@ func liveProviders(g *lazy.Group, rm *lazy.Value[crm.Clients], opts []option.Cli
 	vpcscAPI := vpcsc.NewLazy(opts...)            // likewise
 	certAPI := certmanager.NewLazy(opts...)       // likewise
 	privatecaAPI := privateca.NewLazy(opts...)    // likewise
-	cloudrunAPI := cloudrun.NewLazy(opts...)      // likewise
 	pubsubAPI := pubsub.NewLazy(opts...)          // likewise
 	ncAPI := networkconnectivity.NewLazy(opts...) // likewise
 	workspaceAPI := workspace.NewLazy(g, opts...) // likewise
 
-	// The Reservation and Connection APIs cannot list their locations, so
-	// both look in the Compute regions plus US and EU.
-	bqLocs := bigquery.NewLocations(opts...)
+	// Shared region lister so adapters that fan out across Compute regions
+	// (BigQuery reservations/connections, Cloud Run jobs) share one 24h
+	// compute.regions.list cache per project.
+	computeRegions := regions.NewLive(opts...)
+	bqLocs := bigquery.Locations(computeRegions)
 	bqReservations := bigquery.NewLazyReservationAPI(bqLocs, opts...) // reservations and commitments
+	cloudrunAPI := cloudrun.NewLazy(computeRegions, opts...)          // services and jobs
 	providers := []model.ResourceProvider{
 		gcs.NewLazy(g, opts...),
 		gke.NewLazy(opts...),

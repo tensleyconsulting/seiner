@@ -34,10 +34,13 @@ const listCacheTTL = 60 * time.Second
 type Catalog struct {
 	providers []model.ResourceProvider
 	hier      *hierarchySource
-	// cache holds successful per-provider list results, keyed by scope or
-	// facet plus service. It is a pointer so value copies of Catalog share
-	// one cache.
+	// cache holds successful per-provider list results, keyed by scope plus
+	// service. It is a pointer so value copies of Catalog share one cache.
 	cache *cache.Cache[model.ProviderResult]
+	// relatedCache holds combined successful facet results, keyed by
+	// parentID|facetID, so one facet expansion stores one cache entry
+	// instead of one per provider.
+	relatedCache *cache.Cache[[]model.ProviderResult]
 	// perms checks providers' ListPermissions before List; nil checks
 	// nothing.
 	perms model.PermissionTester
@@ -54,8 +57,9 @@ type Catalog struct {
 // NewCatalog fans out across providers in the given order.
 func NewCatalog(providers ...model.ResourceProvider) Catalog {
 	return Catalog{
-		providers: append([]model.ResourceProvider(nil), providers...),
-		cache:     cache.New[model.ProviderResult](listCacheTTL),
+		providers:    append([]model.ResourceProvider(nil), providers...),
+		cache:        cache.New[model.ProviderResult](listCacheTTL),
+		relatedCache: cache.New[[]model.ProviderResult](listCacheTTL),
 	}
 }
 
@@ -262,29 +266,87 @@ func (c Catalog) ListEach(ctx context.Context, scopeID string, fn func(model.Pro
 }
 
 func (c Catalog) ListRelatedEach(ctx context.Context, parent model.Resource, facetID string, fn func(model.ProviderResult)) {
-	enabled := c.enabledSet(ctx, parent.ScopeID)
-	c.fanOut(ctx, fn, func(svc model.ServiceType) string {
-		return relatedCacheKey(parent.ID, facetID, svc)
-	}, func(ctx context.Context, p model.ResourceProvider) (listed, bool) {
-		rl, ok := p.(model.RelatedLister)
-		if !ok {
-			return listed{}, false
-		}
-		if gated(p.Service(), enabled) {
-			return listed{}, true
-		}
-		items, truncated, err := rl.ListRelated(ctx, parent, facetID)
-		if err != nil {
-			switch c.disabledIn(parent.ScopeID, p.Service(), err) {
-			case inScope:
-				slog.Debug("api disabled in scope; listing no related items", "scope", parent.ScopeID, "service", p.Service(), "facet", facetID)
-				return listed{}, true
-			case inQuotaProject:
-				return listed{err: err, quotaProject: true}, true
+	rk := relatedCacheKey(parent.ID, facetID)
+	if c.relatedCache != nil {
+		if cached, ok := c.relatedCache.Get(rk); ok {
+			for _, res := range cached {
+				fn(res)
 			}
+			return
 		}
-		return listed{items: items, truncated: truncated, err: err}, true
-	})
+	}
+
+	enabled := c.enabledSet(ctx, parent.ScopeID)
+	type target struct {
+		svc model.ServiceType
+		rl  model.RelatedLister
+	}
+	var targets []target
+	for _, p := range c.providers {
+		rl, ok := p.(model.RelatedLister)
+		if !ok || gated(p.Service(), enabled) {
+			continue
+		}
+		targets = append(targets, target{svc: p.Service(), rl: rl})
+	}
+	if len(targets) == 0 {
+		if c.relatedCache != nil {
+			c.relatedCache.Set(rk, nil)
+		}
+		return
+	}
+
+	var (
+		mu       sync.Mutex
+		cached   []model.ProviderResult
+		anyError bool
+	)
+	var g errgroup.Group
+	g.SetLimit(maxConcurrentProviders)
+	for _, t := range targets {
+		g.Go(func() error {
+			if err := ctx.Err(); err != nil {
+				mu.Lock()
+				anyError = true
+				mu.Unlock()
+				fn(model.ProviderResult{Service: t.svc, Err: providerError(t.svc, err)})
+				return nil
+			}
+			pctx, cancel := context.WithTimeout(ctx, providerTimeout)
+			defer cancel()
+			start := time.Now()
+			items, truncated, err := t.rl.ListRelated(pctx, parent, facetID)
+			out := listed{items: items, truncated: truncated, err: err}
+			if err != nil {
+				switch c.disabledIn(parent.ScopeID, t.svc, err) {
+				case inScope:
+					slog.Debug("api disabled in scope; listing no related items", "scope", parent.ScopeID, "service", t.svc, "facet", facetID)
+					out = listed{}
+				case inQuotaProject:
+					out = listed{err: err, quotaProject: true}
+				}
+			}
+			elapsed := time.Since(start)
+			if len(out.items) > 0 || out.err != nil || elapsed >= time.Millisecond {
+				slog.Debug("provider call", "service", t.svc, "key", rk, "elapsed", elapsed.Round(time.Millisecond),
+					"items", len(out.items), "truncated", out.truncated, "err", out.err, "missing", out.missing)
+			}
+			res := normalized(t.svc, out)
+			mu.Lock()
+			if res.Err != nil {
+				anyError = true
+			} else if len(res.Resources) > 0 || res.Truncated {
+				cached = append(cached, res)
+			}
+			mu.Unlock()
+			fn(res)
+			return nil
+		})
+	}
+	_ = g.Wait()
+	if !anyError && c.relatedCache != nil {
+		c.relatedCache.Set(rk, cached)
+	}
 }
 
 // Invalidate drops every cached list result under scopeID: its own scope-level
@@ -297,6 +359,10 @@ func (c Catalog) ListRelatedEach(ctx context.Context, parent model.Resource, fac
 func (c Catalog) Invalidate(scopeID string) {
 	c.cache.DeletePrefix(scopeID + "|")
 	c.cache.DeletePrefix(scopeID + "/")
+	if c.relatedCache != nil {
+		c.relatedCache.DeletePrefix(scopeID + "|")
+		c.relatedCache.DeletePrefix(scopeID + "/")
+	}
 	for _, inv := range c.invalidators {
 		inv.Invalidate(scopeID)
 	}
@@ -319,8 +385,8 @@ func listCacheKey(scopeID string, svc model.ServiceType) string {
 	return scopeID + "|" + string(svc)
 }
 
-func relatedCacheKey(parentID, facetID string, svc model.ServiceType) string {
-	return parentID + "|" + facetID + "|" + string(svc)
+func relatedCacheKey(parentID, facetID string) string {
+	return parentID + "|" + facetID
 }
 
 // enabledSet returns the enabled API names for a project scope, or nil when
@@ -504,8 +570,11 @@ func (c Catalog) fanOut(ctx context.Context, fn func(model.ProviderResult), key 
 			if !ok {
 				return nil
 			}
-			slog.Debug("provider call", "service", p.Service(), "key", k, "elapsed", time.Since(start).Round(time.Millisecond),
-				"items", len(out.items), "truncated", out.truncated, "err", out.err, "missing", out.missing)
+			elapsed := time.Since(start)
+			if len(out.items) > 0 || out.err != nil || len(out.missing) > 0 || elapsed >= time.Millisecond {
+				slog.Debug("provider call", "service", p.Service(), "key", k, "elapsed", elapsed.Round(time.Millisecond),
+					"items", len(out.items), "truncated", out.truncated, "err", out.err, "missing", out.missing)
+			}
 			res := normalized(p.Service(), out)
 			if res.Err == nil {
 				c.cache.Set(k, res)

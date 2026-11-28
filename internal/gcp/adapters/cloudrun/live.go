@@ -20,12 +20,16 @@ type liveAPI struct{ svc *run.Service }
 
 // NewLazy defers client construction to the first call, so a slow or failing
 // constructor cannot block startup; the failure surfaces as this service's
-// ProviderError instead.
-func NewLazy(opts ...option.ClientOption) API {
+// ProviderError instead. locs is the shared region lister for jobs.list; if
+// nil, a new Compute-backed lister is created.
+func NewLazy(locs regions.Lister, opts ...option.ClientOption) API {
 	l := lazy.New(func(ctx context.Context) (*run.Service, error) {
 		return run.NewService(ctx, opts...)
 	})
-	return lazyAPI{l: l, locs: regions.NewLive(opts...)}
+	if locs == nil {
+		locs = regions.NewLive(opts...)
+	}
+	return lazyAPI{l: l, locs: locs}
 }
 
 type lazyAPI struct {
