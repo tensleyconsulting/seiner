@@ -167,6 +167,60 @@ func vpcConsole(r Resource, s ConsoleScope) string {
 	return namedConsole("/networking/networks/details/", "")(r, s)
 }
 
+// pubsubConsole links a topic to its details page and the Pub/Sub product
+// node to the topic list.
+func pubsubConsole(r Resource, s ConsoleScope) string {
+	if r.IsProductGroup() {
+		return consoleURL("/cloudpubsub/topic/list", projectQuery(s.Project))
+	}
+	return namedConsole("/cloudpubsub/topic/detail/", "")(r, s)
+}
+
+// cloudRunConsole links a Cloud Run product node to the overview, a service to
+// its metrics page, a revision to its parent service's revisions tab, and a job
+// execution to its tasks page.
+func cloudRunConsole(r Resource, s ConsoleScope) string {
+	if r.IsProductGroup() {
+		return consoleURL("/run", projectQuery(s.Project))
+	}
+	switch r.Service {
+	case ServiceCloudRunRevision:
+		if n, ok := ParseName(r.ParentID); ok && n.Location != "" && n.Name != "" {
+			return consoleURL("/run/detail/"+url.PathEscape(n.Location)+"/"+url.PathEscape(n.Name)+"/revisions", projectQuery(s.Project))
+		}
+		return consoleURL("/run", projectQuery(s.Project))
+	case ServiceCloudRunExecution:
+		return locatedConsole("/run/jobs/executions/details/", "/tasks")(r, s)
+	default:
+		return locatedConsole("/run/detail/", "/metrics")(r, s)
+	}
+}
+
+// firestoreConsole links a Firestore database to its Data page, an index to
+// its database's Composite Indexes tab, and a backup or backup schedule to its
+// database's Disaster Recovery tab.
+func firestoreConsole(r Resource, s ConsoleScope) string {
+	db := r.Name
+	if r.Service != ServiceFirestore {
+		if n, ok := ParseName(r.ParentID); ok && n.Kind == "databases" && n.Name != "" {
+			db = n.Name
+		} else if n, ok := ParseName(r.ID); ok && n.Kind == "databases" && n.Name != "" {
+			db = n.Name
+		}
+	}
+	if db == "" {
+		return consoleURL("/firestore/databases", projectQuery(s.Project))
+	}
+	suffix := "/data"
+	switch r.Service {
+	case ServiceFirestoreIndex:
+		suffix = "/indexes/composite"
+	case ServiceFirestoreBackupSchedule, ServiceFirestoreBackup:
+		suffix = "/disaster-recovery"
+	}
+	return consoleURL("/firestore/databases/"+url.PathEscape(db)+suffix, projectQuery(s.Project))
+}
+
 func computeConsole(r Resource, s ConsoleScope) string {
 	if r.IsProductGroup() {
 		return consoleURL("/compute/instances", projectQuery(s.Project))

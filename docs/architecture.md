@@ -181,7 +181,7 @@ seiner/
 
 | Kind | Packages |
 |------|----------|
-| Live adapters (under `adapters/`) | `acm`, `artifactregistry`, `bigquery`, `certmanager`, `clouddns`, `cloudsql`, `compute`, `crm`, `gcs`, `gke`, `iam`, `iap`, `kms`, `logging`, `memorystore`, `networkconnectivity`, `orgpolicy`, `privateca`, `secretmanager`, `serviceusage`, `swp`, `vpcsc`, `workspace`, `workstations` |
+| Live adapters (under `adapters/`) | `acm`, `artifactregistry`, `bigquery`, `certmanager`, `clouddns`, `cloudfunctions`, `cloudrun`, `cloudsql`, `compute`, `crm`, `firestore`, `gcs`, `gke`, `iam`, `iap`, `kms`, `logging`, `memorystore`, `networkconnectivity`, `orgpolicy`, `privateca`, `pubsub`, `secretmanager`, `serviceusage`, `swp`, `vpcsc`, `workspace`, `workstations` |
 | Hierarchy enrichment (under `adapters/`) | `assuredworkloads` (marks Assured Workload folders) |
 | Shared support | `cache` (TTL map), `display` (timestamps, self links), `fanout` (per-region calls), `lazy` (deferred client), `regions` (location lists) |
 | Fixtures | `fake` |

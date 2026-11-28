@@ -33,7 +33,14 @@ func Resources() []model.Resource {
 		extra(ordered(bucket("projects/demo-project/buckets/audit-logs", "audit-logs", "projects/demo-project", "us-east1", "Audit log archive", map[string]string{"storageClass": "NEARLINE", "locationType": "region", "access": "uniform", "publicAccessPrevention": "enforced", "versioning": "disabled", "retention": "2555 days (locked)", "softDelete": "7 days", "defaultEventBasedHold": "enabled", "kmsKey": "projects/demo-project/locations/us-east1/keyRings/audit/cryptoKeys/logs"}), bucketFields...), "", "2023-07-01T00:00:00Z", map[string]string{"retention": "7y"}),
 		extra(cluster("projects/demo-project/locations/us-central1/clusters/production-cluster", "production-cluster", "projects/demo-project", "us-central1", "Primary GKE cluster", map[string]string{"mode": "Standard", "version": "1.31.5-gke.100", "releaseChannel": "REGULAR", "locationType": "regional", "nodes": "7", "nodePools": "2 (default-pool, gpu-pool)", "endpoint": "198.51.100.40", "privateNodes": "on", "network": "default", "subnetwork": "default", "podRange": "10.4.0.0/14", "servicesRange": "10.8.0.0/20", "workloadPool": "demo-project.svc.id.goog", "publicEndpoint": "off", "authorizedNetworks": "1", "dataplane": "V2", "etcdEncryption": "projects/demo-project/locations/us-central1/keyRings/app-keys/cryptoKeys/secrets", "shieldedNodes": "on", "maintenance": "FREQ=WEEKLY;BYDAY=SA,SU, 02:00–06:00 UTC", "maintenanceExclusions": "1"}, "authorizedNetworks", "corp-vpn 203.0.113.0/24", "maintenanceExclusions", "year-end-freeze  2026-12-20 – 2027-01-04"), "RUNNING", "2024-11-04T16:20:00Z", map[string]string{"env": "prod", "team": "platform"}),
 		extra(ordered(res("projects/demo-project/zones/us-central1-a/instances/web-1", "web-1", model.ServiceComputeEngine, "projects/demo-project", "us-central1-a", model.StatusHealthy, "Frontend VM", map[string]string{"machineType": "e2-medium", "cpuPlatform": "Intel Broadwell", "internalIP": "10.128.0.2", "externalIP": "198.51.100.67", "network": "default", "subnetwork": "default", "disks": "1 (boot 20 GB)", "serviceAccount": "123456789012-compute@developer.gserviceaccount.com", "networkTags": "http-server,https-server", "provisioning": "STANDARD", "maintenance": "MIGRATE, auto restart", "shieldedVM": "secure boot, vTPM, integrity monitoring", "osLogin": "true", "deletionProtection": "on", "lastStarted": "2025-09-30 07:12 UTC"}), instanceFields...), "RUNNING", "2025-01-15T18:04:12Z", map[string]string{"env": "prod", "team": "web"}),
-		res("projects/demo-project/locations/us-central1/services/api-gateway", "api-gateway", model.ServiceCloudRun, "projects/demo-project", "us-central1", model.StatusWarning, "Public API", map[string]string{"revision": "api-gateway-00042", "cpu": "2"}),
+		cloudRunService("projects/demo-project", "us-central1", "api-gateway", "Public API", "READY", "2024-09-12T14:20:00Z", map[string]string{"url": "https://api-gateway-abc123-uc.a.run.app", "ingress": "all", "revision": "api-gateway-00042", "traffic": "100% latest", "image": "us-central1-docker.pkg.dev/demo-project/app-images/api:v2.4", "cpu": "2", "memory": "1Gi", "scaling": "1–20", "concurrency": "80", "timeout": "300s", "serviceAccount": "deployer@demo-project.iam.gserviceaccount.com"}, map[string]string{"env": "prod", "team": "web"}),
+		cloudRunRevision("projects/demo-project", "us-central1", "api-gateway", "api-gateway-00042", "READY", "2025-10-18T09:15:00Z", map[string]string{"image": "us-central1-docker.pkg.dev/demo-project/app-images/api:v2.4", "cpu": "2", "memory": "1Gi", "scaling": "1–20", "concurrency": "80", "timeout": "300s", "serviceAccount": "deployer@demo-project.iam.gserviceaccount.com"}),
+		cloudRunRevision("projects/demo-project", "us-central1", "api-gateway", "api-gateway-00041", "READY", "2025-10-02T16:40:00Z", map[string]string{"image": "us-central1-docker.pkg.dev/demo-project/app-images/api:v2.3", "cpu": "2", "memory": "1Gi", "scaling": "1–20", "concurrency": "80", "timeout": "300s", "serviceAccount": "deployer@demo-project.iam.gserviceaccount.com"}),
+		resourceBinding("projects/demo-project/locations/us-central1/services/api-gateway", "roles/run.invoker", "allUsers"),
+		cloudRunJob("projects/demo-project", "us-central1", "nightly-report", "READY", "2025-02-01T08:00:00Z", map[string]string{"image": "us-central1-docker.pkg.dev/demo-project/app-images/reports:v1.2", "cpu": "1", "memory": "512Mi", "tasks": "4 (parallelism 2)", "maxRetries": "3", "timeout": "600s", "executions": "42", "latestExecution": "nightly-report-9f8e7 (EXECUTION_SUCCEEDED)", "serviceAccount": "deployer@demo-project.iam.gserviceaccount.com"}, map[string]string{"env": "prod", "team": "data"}),
+		cloudRunExecution("projects/demo-project", "us-central1", "nightly-report", "nightly-report-9f8e7", "SUCCEEDED", "2026-10-30T03:00:00Z", map[string]string{"tasks": "4/4 succeeded", "parallelism": "2", "started": "2026-10-30 03:00 UTC", "completed": "2026-10-30 03:04 UTC"}),
+		cloudRunExecution("projects/demo-project", "us-central1", "nightly-report", "nightly-report-4c2a1", "FAILED", "2026-10-29T03:00:00Z", map[string]string{"tasks": "3/4 succeeded, 1 failed", "parallelism": "2", "started": "2026-10-29 03:00 UTC", "completed": "2026-10-29 03:06 UTC"}),
+		resourceBinding("projects/demo-project/locations/us-central1/jobs/nightly-report", "roles/run.invoker", "serviceAccount:deployer@demo-project.iam.gserviceaccount.com"),
 		extra(sqlInstance("postgres-prod", map[string]string{"engine": "POSTGRES_16", "edition": "ENTERPRISE_PLUS", "tier": "db-perf-optimized-N-4", "role": "primary", "availability": "REGIONAL", "zone": "us-central1-a (standby us-central1-c)", "connectionName": "demo-project:us-central1:postgres-prod", "privateIP": "10.20.0.3", "network": "default", "storage": "250 GB PD_SSD, auto-resize", "backups": "on, point-in-time recovery", "deletionProtection": "on", "replicas": "postgres-prod-replica", "publicAccess": "off", "ssl": "ENCRYPTED_ONLY", "kmsKey": "projects/demo-project/locations/us-central1/keyRings/app-keys/cryptoKeys/secrets", "backupWindow": "02:00 UTC", "backupRetention": "14 backups", "logRetention": "7 days", "maintenance": "Sun 03:00 UTC, stable", "nextMaintenance": "2026-11-08 03:00 UTC", "queryInsights": "on", "flags": "2"}, "max_connections=500", "log_min_duration_statement=250"), "RUNNABLE", "2024-05-02T08:00:00Z", map[string]string{"env": "prod", "team": "platform"}),
 		sqlDatabase("postgres-prod", "postgres", "UTF8", "en_US.UTF8"),
 		sqlDatabase("postgres-prod", "app", "UTF8", "en_US.UTF8"),
@@ -55,10 +62,27 @@ func Resources() []model.Resource {
 		sqlBackup("mysql-legacy", "1761804000000", "2026-10-30T06:00:03Z", "SUCCESSFUL", "", map[string]string{"type": "AUTOMATED", "backupKind": "SNAPSHOT", "location": "us", "ended": "2026-10-30 06:01 UTC", "duration": "1m7s", "id": "1761804000000"}),
 		extra(ordered(res("projects/demo-project/locations/us-central1/instances/session-cache", "session-cache", model.ServiceRedis, "projects/demo-project", "us-central1", model.StatusHealthy, "", map[string]string{"displayName": "Web session cache", "version": "REDIS_7_2", "tier": "STANDARD_HA", "capacity": "5 GB", "zone": "us-central1-a (standby us-central1-b)", "primaryEndpoint": "10.30.0.4:6379", "readEndpoint": "10.30.0.5:6379", "replicas": "1", "network": "default", "connectMode": "PRIVATE_SERVICE_ACCESS", "reservedIpRange": "10.30.0.0/29", "auth": "on", "transitEncryption": "SERVER_AUTHENTICATION", "persistence": "RDB"}), redisFields...), "READY", "2024-08-20T13:00:00Z", map[string]string{"env": "prod", "team": "web"}),
 		valkeyFix(),
-		res("projects/demo-project/databases/app-db", "app-db", model.ServiceFirestore, "projects/demo-project", "nam5", "", "Firestore native database", map[string]string{"type": "FIRESTORE_NATIVE"}),
-		res("projects/demo-project/topics/events", "events", model.ServicePubSub, "projects/demo-project", "global", "", "Application event bus", map[string]string{"subscriptions": "3"}),
+		firestoreDatabase("projects/demo-project", "app-db", "nam5", "2024-03-15T10:00:00Z", map[string]string{"type": "FIRESTORE_NATIVE", "edition": "STANDARD", "concurrency": "OPTIMISTIC", "pitr": "enabled", "versionRetention": "7d", "deleteProtection": "enabled"}),
+		firestoreIndex("projects/demo-project", "app-db", "nam5", "orders", "CICAgOj1", "orders (status ASC, createdAt DESC)", "READY", map[string]string{"collectionGroup": "orders", "fields": "status ASC, createdAt DESC", "queryScope": "COLLECTION", "apiScope": "ANY_API"}),
+		firestoreBackupSchedule("projects/demo-project", "app-db", "nam5", "daily-1", "daily (7d retention)", "2024-06-01T00:00:00Z", map[string]string{"recurrence": "daily", "retention": "7d"}),
+		firestoreBackup("projects/demo-project", "app-db", "nam5", "b1761789600", "2026-10-30 02:00 UTC", "READY", "2026-10-30T02:00:00Z", map[string]string{"expires": "2026-11-06 02:00 UTC", "size": "12.4 MiB", "documents": "48210", "indexes": "4"}),
+		pubsubTopic("projects/demo-project", "events", "ACTIVE", map[string]string{"retention": "7d", "schema": "event-schema (JSON)", "storageRegions": "us-central1, us-east1", "kmsKey": "projects/demo-project/locations/us-central1/keyRings/app-keys/cryptoKeys/secrets"}, map[string]string{"env": "prod", "team": "platform"}, true),
+		pubsubTopic("projects/demo-project", "events-dlq", "ACTIVE", map[string]string{"retention": "14d"}, map[string]string{"env": "prod", "role": "dlq"}, false),
+		pubsubSub("projects/demo-project", "events-sub", "ACTIVE", map[string]string{"topic": "events", "delivery": "pull", "ackDeadline": "30s", "retention": "7d", "expiration": "never", "deadLetterTopic": "events-dlq (max 5)", "exactlyOnce": "on"}, map[string]string{"env": "prod", "team": "web"}),
+		pubsubSub("projects/demo-project", "events-bq", "ACTIVE", map[string]string{"topic": "events", "delivery": "BigQuery (demo-project:analytics.events)", "ackDeadline": "10s", "retention": "7d", "expiration": "31d"}, map[string]string{"env": "prod", "team": "data"}),
+		under(pubsubSub("projects/demo-project", "events-sub", "ACTIVE", map[string]string{"topic": "events", "delivery": "pull", "ackDeadline": "30s", "retention": "7d", "expiration": "never", "deadLetterTopic": "events-dlq (max 5)", "exactlyOnce": "on"}, map[string]string{"env": "prod", "team": "web"}), "projects/demo-project/topics/events", model.FacetSubscriptions),
+		under(pubsubSub("projects/demo-project", "events-bq", "ACTIVE", map[string]string{"topic": "events", "delivery": "BigQuery (demo-project:analytics.events)", "ackDeadline": "10s", "retention": "7d", "expiration": "31d"}, map[string]string{"env": "prod", "team": "data"}), "projects/demo-project/topics/events", model.FacetSubscriptions),
+		pubsubSchema("projects/demo-project", "event-schema", "AVRO", "a1b2c3d4", "2025-04-10T15:30:00Z", `{"type":"record","name":"Event","fields":[{"name":"id","type":"string"},{"name":"type","type":"string"}]}`),
+		pubsubSnapshot("projects/demo-project", "events-before-deploy", "events", "2026-12-05 00:00 UTC", map[string]string{"env": "prod"}),
+		resourceBinding("projects/demo-project/topics/events", "roles/pubsub.publisher", "serviceAccount:deployer@demo-project.iam.gserviceaccount.com"),
+		resourceBinding("projects/demo-project/topics/events-dlq", "roles/pubsub.publisher", "serviceAccount:service-123456789012@gcp-sa-pubsub.iam.gserviceaccount.com"),
+		resourceBinding("projects/demo-project/subscriptions/events-sub", "roles/pubsub.subscriber", "serviceAccount:deployer@demo-project.iam.gserviceaccount.com"),
+		resourceBinding("projects/demo-project/subscriptions/events-bq", "roles/pubsub.viewer", "group:data-eng@example.com"),
+		resourceBinding("projects/demo-project/schemas/event-schema", "roles/pubsub.viewer", "group:platform@example.com"),
+		resourceBinding("projects/demo-project/snapshots/events-before-deploy", "roles/pubsub.viewer", "group:platform@example.com"),
 		extra(ordered(vpc("projects/demo-project/global/networks/default", "default", "projects/demo-project", "Default network for the project", map[string]string{"subnetMode": "auto", "subnets": "1", "routingMode": "REGIONAL", "mtu": "1460", "peerings": "servicenetworking-googleapis-com (ACTIVE)", "networkId": "4817392027461829374"}), "subnetMode", "subnets", "routingMode", "mtu", "peerings", "networkId"), "", "2023-06-30T12:00:00Z", nil),
-		res("projects/demo-project/locations/us-central1/functions/resize-images", "resize-images", model.ServiceCloudFunctions, "projects/demo-project", "us-central1", model.StatusError, "Image thumbnailer", map[string]string{"runtime": "go122", "trigger": "gcs"}),
+		cloudFunction("projects/demo-project", "us-central1", "resize-images", "Image thumbnailer", "FAILED", "2024-11-12T15:00:00Z", map[string]string{"environment": "GEN_2", "runtime": "go122", "entryPoint": "ResizeImage", "trigger": "google.cloud.storage.object.v1.finalized", "memory": "256M", "cpu": "1", "timeout": "60s", "scaling": "0–10", "ingress": "internal", "serviceAccount": "deployer@demo-project.iam.gserviceaccount.com"}, map[string]string{"env": "prod", "team": "web"}),
+		resourceBinding("projects/demo-project/locations/us-central1/functions/resize-images", "roles/cloudfunctions.invoker", "serviceAccount:deployer@demo-project.iam.gserviceaccount.com"),
 		binding("projects/demo-project", "roles/owner", "", "user:alice@example.com", "user:bob@example.com", "group:platform@example.com"),
 		binding("projects/demo-project", "roles/editor", "", "group:platform@example.com", "serviceAccount:123456789012@cloudservices.gserviceaccount.com"),
 		binding("projects/demo-project", "roles/viewer", "", "user:carol@example.com", "group:auditors@example.com", "domain:example.com"),
@@ -719,6 +743,109 @@ func bucketBinding(bucket, role string, members ...string) model.Resource {
 	r.ParentID = bucket
 	r.FacetID = model.FacetPermissions
 	return r
+}
+
+func pubsubTopic(scope, name, state string, md, labels map[string]string, hasSubs bool) model.Resource {
+	r := res(scope+"/topics/"+name, name, model.ServicePubSub, scope, "global", model.StatusHealthy, "", md)
+	r.State = state
+	r.Labels = labels
+	if hasSubs {
+		r.Facets = append(r.Facets, model.Facet{ID: model.FacetSubscriptions, Label: "Subscriptions"})
+	}
+	r.Facets = append(r.Facets, model.Facet{ID: model.FacetPermissions, Label: "Permissions", Optional: true})
+	return ordered(r, "retention", "schema", "storageRegions", "ingestion", "kmsKey")
+}
+
+func pubsubSub(scope, name, state string, md, labels map[string]string) model.Resource {
+	r := res(scope+"/subscriptions/"+name, name, model.ServicePubSubSubscription, scope, "global", model.StatusHealthy, "", md)
+	r.State = state
+	r.Labels = labels
+	r.Facets = []model.Facet{{ID: model.FacetPermissions, Label: "Permissions", Optional: true}}
+	return ordered(r, "topic", "delivery", "ackDeadline", "retention", "expiration", "filter", "deadLetterTopic", "retry", "ordering", "exactlyOnce", "retainAcked")
+}
+
+func pubsubSchema(scope, name, schemaType, revID, created, def string) model.Resource {
+	md := map[string]string{"type": schemaType, "revision": revID}
+	r := extra(res(scope+"/schemas/"+name, name, model.ServicePubSubSchema, scope, "global", model.StatusUnknown, "", md), "", created, nil)
+	r.Copies = []model.Copy{{Title: "Schema definition", Label: "schema definition", Text: def}}
+	r.Facets = []model.Facet{{ID: model.FacetPermissions, Label: "Permissions", Optional: true}}
+	return ordered(r, "type", "revision")
+}
+
+func pubsubSnapshot(scope, name, topic, expires string, labels map[string]string) model.Resource {
+	md := map[string]string{"topic": topic, "expires": expires}
+	r := res(scope+"/snapshots/"+name, name, model.ServicePubSubSnapshot, scope, "global", model.StatusUnknown, "", md)
+	r.Labels = labels
+	r.Facets = []model.Facet{{ID: model.FacetPermissions, Label: "Permissions", Optional: true}}
+	return ordered(r, "topic", "expires")
+}
+
+func cloudRunService(scope, loc, name, desc, state, created string, md, labels map[string]string) model.Resource {
+	r := extra(res(scope+"/locations/"+loc+"/services/"+name, name, model.ServiceCloudRun, scope, loc, model.StatusHealthy, desc, md), state, created, labels)
+	r.Facets = []model.Facet{
+		{ID: model.FacetRevisions, Label: "Revisions"},
+		{ID: model.FacetPermissions, Label: "Permissions", Optional: true},
+	}
+	return ordered(r, "url", "ingress", "revision", "traffic", "image", "cpu", "memory", "scaling", "concurrency", "timeout", "serviceAccount", "vpcAccess", "executionEnv", "iap", "invokerIAM")
+}
+
+func cloudRunRevision(scope, loc, svc, name, state, created string, md map[string]string) model.Resource {
+	r := extra(res(scope+"/locations/"+loc+"/revisions/"+name, name, model.ServiceCloudRunRevision, scope, loc, model.StatusHealthy, "", md), state, created, nil)
+	return under(ordered(r, "image", "cpu", "memory", "scaling", "concurrency", "timeout", "serviceAccount", "executionEnv"), scope+"/locations/"+loc+"/services/"+svc, model.FacetRevisions)
+}
+
+func cloudRunJob(scope, loc, name, state, created string, md, labels map[string]string) model.Resource {
+	r := extra(res(scope+"/locations/"+loc+"/jobs/"+name, name, model.ServiceCloudRunJob, scope, loc, model.StatusHealthy, "", md), state, created, labels)
+	r.Facets = []model.Facet{
+		{ID: model.FacetExecutions, Label: "Executions"},
+		{ID: model.FacetPermissions, Label: "Permissions", Optional: true},
+	}
+	return ordered(r, "image", "cpu", "memory", "tasks", "maxRetries", "timeout", "executions", "latestExecution", "serviceAccount")
+}
+
+func cloudRunExecution(scope, loc, job, name, state, created string, md map[string]string) model.Resource {
+	st := model.StatusHealthy
+	if state == "FAILED" {
+		st = model.StatusError
+	}
+	r := extra(res(scope+"/locations/"+loc+"/jobs/"+job+"/executions/"+name, name, model.ServiceCloudRunExecution, scope, loc, st, "", md), state, created, nil)
+	return under(ordered(r, "tasks", "parallelism", "started", "completed"), scope+"/locations/"+loc+"/jobs/"+job, model.FacetExecutions)
+}
+
+func firestoreDatabase(scope, name, loc, created string, md map[string]string) model.Resource {
+	r := extra(res(scope+"/databases/"+name, name, model.ServiceFirestore, scope, loc, model.StatusUnknown, "", md), "", created, nil)
+	r.Facets = []model.Facet{
+		{ID: model.FacetIndexes, Label: "Indexes", Optional: true},
+		{ID: model.FacetBackupSchedules, Label: "Backup Schedules", Optional: true},
+		{ID: model.FacetBackups, Label: "Backups", Optional: true},
+	}
+	return ordered(r, "type", "edition", "concurrency", "pitr", "versionRetention", "deleteProtection", "freeTier", "kmsKey")
+}
+
+func firestoreIndex(scope, db, loc, cg, idxID, name, state string, md map[string]string) model.Resource {
+	r := res(scope+"/databases/"+db+"/collectionGroups/"+cg+"/indexes/"+idxID, name, model.ServiceFirestoreIndex, scope, loc, model.StatusHealthy, "", md)
+	r.State = state
+	return under(ordered(r, "collectionGroup", "fields", "queryScope", "apiScope"), scope+"/databases/"+db, model.FacetIndexes)
+}
+
+func firestoreBackupSchedule(scope, db, loc, id, name, created string, md map[string]string) model.Resource {
+	r := extra(res(scope+"/databases/"+db+"/backupSchedules/"+id, name, model.ServiceFirestoreBackupSchedule, scope, loc, model.StatusUnknown, "", md), "", created, nil)
+	return under(ordered(r, "recurrence", "retention"), scope+"/databases/"+db, model.FacetBackupSchedules)
+}
+
+func firestoreBackup(scope, db, loc, id, name, state, created string, md map[string]string) model.Resource {
+	r := extra(res(scope+"/locations/"+loc+"/backups/"+id, name, model.ServiceFirestoreBackup, scope, loc, model.StatusHealthy, "", md), state, created, nil)
+	return under(ordered(r, "expires", "size", "documents", "indexes"), scope+"/databases/"+db, model.FacetBackups)
+}
+
+func cloudFunction(scope, loc, name, desc, state, created string, md, labels map[string]string) model.Resource {
+	st := model.StatusHealthy
+	if state == "FAILED" {
+		st = model.StatusError
+	}
+	r := extra(res(scope+"/locations/"+loc+"/functions/"+name, name, model.ServiceCloudFunctions, scope, loc, st, desc, md), state, created, labels)
+	r.Facets = []model.Facet{{ID: model.FacetPermissions, Label: "Permissions", Optional: true}}
+	return ordered(r, "environment", "runtime", "entryPoint", "trigger", "url", "service", "memory", "cpu", "timeout", "scaling", "concurrency", "ingress", "vpcConnector", "serviceAccount", "kmsKey")
 }
 
 // ResourcesFor returns fixtures attached to a single CRM node.

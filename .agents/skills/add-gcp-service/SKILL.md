@@ -27,9 +27,8 @@ PEM/attestation payloads (`Resource.Copies`). Put the open decisions—which
 resource types and facets to show, where they sit in the tree, and anything
 the API cannot do directly—to the user and build only after they answer.
 
-Some products already have a `ServiceSpec`, a fixture, and an SVG but no live
-adapter (Cloud Run, Pub/Sub, Firestore, Cloud Functions). If yours
-is one of them, skip to step 3. Leave the existing `ServiceType` string alone;
+If a product already has a `ServiceSpec`, a fixture, and an SVG but no live
+adapter, skip to step 3. Leave the existing `ServiceType` string alone;
 it is also the SVG filename and the Kitty image ID.
 
 ## 1. Model: one `ServiceSpec` entry
@@ -88,6 +87,8 @@ add one entry to `specs`:
   | `ServiceNetworkConnectivity` | Cloud Router (later VPN, Interconnect) |
   | `ServiceMemorystore` | Redis, Valkey |
   | `ServiceBigQuery` | Datasets, reservations, capacity commitments, data transfers, connections |
+  | `ServiceCloudRun` | Services, jobs |
+  | `ServicePubSub` | Topics, subscriptions, schemas, snapshots |
   | `ServicePrivateCA` | CA pools, certificate templates |
   | `ServiceLogging` | Log sinks, log buckets, log-based metrics |
   | `ServiceACM` | Access bindings (organizations only) |
@@ -308,19 +309,29 @@ Rules for `provider.go`:
   rows built with `model.BindingResource`). Set `Inline: true` on a
   resource's sole facet when a facet row would add nothing (a repository
   whose only content is its images); the children then list directly under
-  the resource. If you stop at a limit, return `truncated = true`; the
+  the resource. Set `Optional: true` on `FacetPermissions` and any other
+  facet that is frequently empty (such as backup schedules, backups, or
+  optional indexes) so Seiner prefetches it and hides empty facet rows
+  instead of showing an expandable row with nothing under it. For
+  `FacetPermissions`, pass `OptionsRequestedPolicyVersion(3)` on
+  `GetIamPolicy` calls so conditional role bindings are preserved. If you
+  stop at a limit, return `truncated = true`; the
   navigation pane then shows a "more not shown" row.
 - **Several resource types, one API.** Give each `ServiceType` its own small
   provider struct that shares one `API` value. See `internal/gcp/adapters/compute`:
   `Networks`, `Subnets`, `Firewalls`, and `Instances` all wrap one
   `compute.API`.
 - **Regional APIs.** If the API has no aggregated list and needs one call per
-  region, first check whether its `List` accepts `projects/{p}/locations/-`
-  (as Memorystore and Private CA do): if so, make one paginated wildcard call,
-  log `resp.Unreachable` with `slog.Debug`, and declare only the resource's
-  `.list` permission. Otherwise use `fanout.Regions` (`internal/gcp/fanout`)
-  with a
-  `regions.Lister` (`internal/gcp/regions`). Do not write your own goroutine
+  region, check **each** `List` method individually for `projects/{p}/locations/-`
+  wildcard support (within the same API, one method may accept `-` while
+  another returns 400—for example, Cloud Run `services.list` accepts `-` and
+  returns `Unreachable`, whereas `jobs.list` does not). When `-` is supported,
+  make one paginated wildcard call, log `resp.Unreachable` with `slog.Debug`,
+  and declare only the resource's `.list` permission. Otherwise use
+  `fanout.Regions` (`internal/gcp/fanout`) with the shared `computeRegions`
+  (`regions.Lister`) passed in from `liveProviders` in `internal/gcp/open.go`
+  rather than creating a new `regions.NewLive` per adapter. Do not write your
+  own goroutine
   pool. The catalog throws away all of a provider's items when `List`
   returns an error. If only some locations fail, log those failures with
   `slog` and return the items that did load. Return an error only when

@@ -13,9 +13,12 @@ import (
 	"github.com/tensleyconsulting/seiner/internal/gcp/adapters/bigquery"
 	"github.com/tensleyconsulting/seiner/internal/gcp/adapters/certmanager"
 	"github.com/tensleyconsulting/seiner/internal/gcp/adapters/clouddns"
+	"github.com/tensleyconsulting/seiner/internal/gcp/adapters/cloudfunctions"
+	"github.com/tensleyconsulting/seiner/internal/gcp/adapters/cloudrun"
 	"github.com/tensleyconsulting/seiner/internal/gcp/adapters/cloudsql"
 	"github.com/tensleyconsulting/seiner/internal/gcp/adapters/compute"
 	"github.com/tensleyconsulting/seiner/internal/gcp/adapters/crm"
+	"github.com/tensleyconsulting/seiner/internal/gcp/adapters/firestore"
 	"github.com/tensleyconsulting/seiner/internal/gcp/adapters/gcs"
 	"github.com/tensleyconsulting/seiner/internal/gcp/adapters/gke"
 	"github.com/tensleyconsulting/seiner/internal/gcp/adapters/iam"
@@ -26,6 +29,7 @@ import (
 	"github.com/tensleyconsulting/seiner/internal/gcp/adapters/networkconnectivity"
 	"github.com/tensleyconsulting/seiner/internal/gcp/adapters/orgpolicy"
 	"github.com/tensleyconsulting/seiner/internal/gcp/adapters/privateca"
+	"github.com/tensleyconsulting/seiner/internal/gcp/adapters/pubsub"
 	"github.com/tensleyconsulting/seiner/internal/gcp/adapters/secretmanager"
 	"github.com/tensleyconsulting/seiner/internal/gcp/adapters/serviceusage"
 	"github.com/tensleyconsulting/seiner/internal/gcp/adapters/swp"
@@ -33,6 +37,7 @@ import (
 	"github.com/tensleyconsulting/seiner/internal/gcp/adapters/workspace"
 	"github.com/tensleyconsulting/seiner/internal/gcp/adapters/workstations"
 	"github.com/tensleyconsulting/seiner/internal/gcp/lazy"
+	"github.com/tensleyconsulting/seiner/internal/gcp/regions"
 	"github.com/tensleyconsulting/seiner/internal/model"
 )
 
@@ -152,13 +157,17 @@ func liveProviders(g *lazy.Group, rm *lazy.Value[crm.Clients], opts []option.Cli
 	vpcscAPI := vpcsc.NewLazy(opts...)            // likewise
 	certAPI := certmanager.NewLazy(opts...)       // likewise
 	privatecaAPI := privateca.NewLazy(opts...)    // likewise
+	pubsubAPI := pubsub.NewLazy(opts...)          // likewise
 	ncAPI := networkconnectivity.NewLazy(opts...) // likewise
 	workspaceAPI := workspace.NewLazy(g, opts...) // likewise
 
-	// The Reservation and Connection APIs cannot list their locations, so
-	// both look in the Compute regions plus US and EU.
-	bqLocs := bigquery.NewLocations(opts...)
+	// Shared region lister so adapters that fan out across Compute regions
+	// (BigQuery reservations/connections, Cloud Run jobs) share one 24h
+	// compute.regions.list cache per project.
+	computeRegions := regions.NewLive(opts...)
+	bqLocs := bigquery.Locations(computeRegions)
 	bqReservations := bigquery.NewLazyReservationAPI(bqLocs, opts...) // reservations and commitments
+	cloudrunAPI := cloudrun.NewLazy(computeRegions, opts...)          // services and jobs
 	providers := []model.ResourceProvider{
 		gcs.NewLazy(g, opts...),
 		gke.NewLazy(opts...),
@@ -170,6 +179,13 @@ func liveProviders(g *lazy.Group, rm *lazy.Value[crm.Clients], opts []option.Cli
 		bigquery.NewCommitments(bqReservations),
 		bigquery.NewLazyTransfers(opts...),
 		bigquery.NewLazyConnections(bqLocs, opts...),
+		cloudrun.NewServices(cloudrunAPI),
+		cloudrun.NewJobs(cloudrunAPI),
+		pubsub.NewTopics(pubsubAPI),
+		pubsub.NewSubscriptions(pubsubAPI),
+		pubsub.NewSchemas(pubsubAPI),
+		pubsub.NewSnapshots(pubsubAPI),
+		firestore.NewLazy(opts...),
 		compute.NewInstances(computeAPI),
 		compute.NewNetworks(computeAPI),
 		compute.NewAddresses(computeAPI),
@@ -208,6 +224,7 @@ func liveProviders(g *lazy.Group, rm *lazy.Value[crm.Clients], opts []option.Cli
 		logging.NewSinks(loggingAPI),
 		logging.NewBuckets(loggingAPI),
 		logging.NewMetrics(loggingAPI),
+		cloudfunctions.NewLazy(opts...),
 		workstations.NewLazy(opts...),
 		artifactregistry.NewLazy(g, opts...),
 		artifactregistry.NewLazyVulnerabilities(opts...),
