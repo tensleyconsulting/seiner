@@ -262,6 +262,7 @@ func (c Catalog) ListEach(ctx context.Context, scopeID string, fn func(model.Pro
 }
 
 func (c Catalog) ListRelatedEach(ctx context.Context, parent model.Resource, facetID string, fn func(model.ProviderResult)) {
+	enabled := c.enabledSet(ctx, parent.ScopeID)
 	c.fanOut(ctx, fn, func(svc model.ServiceType) string {
 		return relatedCacheKey(parent.ID, facetID, svc)
 	}, func(ctx context.Context, p model.ResourceProvider) (listed, bool) {
@@ -269,7 +270,19 @@ func (c Catalog) ListRelatedEach(ctx context.Context, parent model.Resource, fac
 		if !ok {
 			return listed{}, false
 		}
+		if gated(p.Service(), enabled) {
+			return listed{}, true
+		}
 		items, truncated, err := rl.ListRelated(ctx, parent, facetID)
+		if err != nil {
+			switch c.disabledIn(parent.ScopeID, p.Service(), err) {
+			case inScope:
+				slog.Debug("api disabled in scope; listing no related items", "scope", parent.ScopeID, "service", p.Service(), "facet", facetID)
+				return listed{}, true
+			case inQuotaProject:
+				return listed{err: err, quotaProject: true}, true
+			}
+		}
 		return listed{items: items, truncated: truncated, err: err}, true
 	})
 }

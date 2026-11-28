@@ -275,6 +275,31 @@ func TestListRelatedEachSkipsNonRelatedProviders(t *testing.T) {
 	}
 }
 
+func TestListRelatedEachGatesDisabledAPI(t *testing.T) {
+	t.Parallel()
+	// ServiceVulnerability's API (containeranalysis.googleapis.com) is not in
+	// the enabled set, so ListRelatedEach must skip it without calling
+	// ListRelated or reporting an error.
+	var enabledCalls, relatedCalls atomic.Int32
+	cat := NewCatalog(
+		stubLister{Static: fake.Static{Svc: model.ServiceUsage}, apis: []string{"artifactregistry.googleapis.com"}, calls: &enabledCalls},
+		countingRelated{Static: fake.Static{Svc: model.ServiceVulnerability, Err: errors.New("should not be called")}, calls: &relatedCalls},
+	)
+	parent := model.Resource{
+		ID:      "projects/p/locations/us-central1/repositories/r/packages/pkg/versions/sha256:abc",
+		Name:    "sha256:abc",
+		Service: model.ServiceArtifactVersion,
+		ScopeID: "projects/p",
+	}
+	res := cat.ListRelated(context.Background(), parent, model.FacetVulnerabilities)
+	if len(res.Errors) != 0 || len(res.Resources) != 0 {
+		t.Fatalf("got items=%v errs=%v; want empty with no errors", res.Resources, res.Errors)
+	}
+	if relatedCalls.Load() != 0 {
+		t.Fatalf("gated related provider was called %d times", relatedCalls.Load())
+	}
+}
+
 // Not parallel: it lowers the package-level providerTimeout.
 func TestListEachTimesOutHungProvider(t *testing.T) {
 	prev := providerTimeout
