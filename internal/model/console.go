@@ -167,6 +167,15 @@ func vpcConsole(r Resource, s ConsoleScope) string {
 	return namedConsole("/networking/networks/details/", "")(r, s)
 }
 
+// pubsubConsole links a topic to its details page and the Pub/Sub product
+// node to the topic list.
+func pubsubConsole(r Resource, s ConsoleScope) string {
+	if r.IsProductGroup() {
+		return consoleURL("/cloudpubsub/topic/list", projectQuery(s.Project))
+	}
+	return namedConsole("/cloudpubsub/topic/detail/", "")(r, s)
+}
+
 func computeConsole(r Resource, s ConsoleScope) string {
 	if r.IsProductGroup() {
 		return consoleURL("/compute/instances", projectQuery(s.Project))

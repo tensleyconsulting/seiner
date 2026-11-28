@@ -26,6 +26,7 @@ import (
 	"github.com/tensleyconsulting/seiner/internal/gcp/adapters/networkconnectivity"
 	"github.com/tensleyconsulting/seiner/internal/gcp/adapters/orgpolicy"
 	"github.com/tensleyconsulting/seiner/internal/gcp/adapters/privateca"
+	"github.com/tensleyconsulting/seiner/internal/gcp/adapters/pubsub"
 	"github.com/tensleyconsulting/seiner/internal/gcp/adapters/secretmanager"
 	"github.com/tensleyconsulting/seiner/internal/gcp/adapters/serviceusage"
 	"github.com/tensleyconsulting/seiner/internal/gcp/adapters/swp"
@@ -152,6 +153,7 @@ func liveProviders(g *lazy.Group, rm *lazy.Value[crm.Clients], opts []option.Cli
 	vpcscAPI := vpcsc.NewLazy(opts...)            // likewise
 	certAPI := certmanager.NewLazy(opts...)       // likewise
 	privatecaAPI := privateca.NewLazy(opts...)    // likewise
+	pubsubAPI := pubsub.NewLazy(opts...)          // likewise
 	ncAPI := networkconnectivity.NewLazy(opts...) // likewise
 	workspaceAPI := workspace.NewLazy(g, opts...) // likewise
 
@@ -170,6 +172,10 @@ func liveProviders(g *lazy.Group, rm *lazy.Value[crm.Clients], opts []option.Cli
 		bigquery.NewCommitments(bqReservations),
 		bigquery.NewLazyTransfers(opts...),
 		bigquery.NewLazyConnections(bqLocs, opts...),
+		pubsub.NewTopics(pubsubAPI),
+		pubsub.NewSubscriptions(pubsubAPI),
+		pubsub.NewSchemas(pubsubAPI),
+		pubsub.NewSnapshots(pubsubAPI),
 		compute.NewInstances(computeAPI),
 		compute.NewNetworks(computeAPI),
 		compute.NewAddresses(computeAPI),

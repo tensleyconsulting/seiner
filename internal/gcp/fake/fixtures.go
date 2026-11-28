@@ -56,7 +56,20 @@ func Resources() []model.Resource {
 		extra(ordered(res("projects/demo-project/locations/us-central1/instances/session-cache", "session-cache", model.ServiceRedis, "projects/demo-project", "us-central1", model.StatusHealthy, "", map[string]string{"displayName": "Web session cache", "version": "REDIS_7_2", "tier": "STANDARD_HA", "capacity": "5 GB", "zone": "us-central1-a (standby us-central1-b)", "primaryEndpoint": "10.30.0.4:6379", "readEndpoint": "10.30.0.5:6379", "replicas": "1", "network": "default", "connectMode": "PRIVATE_SERVICE_ACCESS", "reservedIpRange": "10.30.0.0/29", "auth": "on", "transitEncryption": "SERVER_AUTHENTICATION", "persistence": "RDB"}), redisFields...), "READY", "2024-08-20T13:00:00Z", map[string]string{"env": "prod", "team": "web"}),
 		valkeyFix(),
 		res("projects/demo-project/databases/app-db", "app-db", model.ServiceFirestore, "projects/demo-project", "nam5", "", "Firestore native database", map[string]string{"type": "FIRESTORE_NATIVE"}),
-		res("projects/demo-project/topics/events", "events", model.ServicePubSub, "projects/demo-project", "global", "", "Application event bus", map[string]string{"subscriptions": "3"}),
+		pubsubTopic("projects/demo-project", "events", "ACTIVE", map[string]string{"retention": "7d", "schema": "event-schema (JSON)", "storageRegions": "us-central1, us-east1", "kmsKey": "projects/demo-project/locations/us-central1/keyRings/app-keys/cryptoKeys/secrets"}, map[string]string{"env": "prod", "team": "platform"}, true),
+		pubsubTopic("projects/demo-project", "events-dlq", "ACTIVE", map[string]string{"retention": "14d"}, map[string]string{"env": "prod", "role": "dlq"}, false),
+		pubsubSub("projects/demo-project", "events-sub", "ACTIVE", map[string]string{"topic": "events", "delivery": "pull", "ackDeadline": "30s", "retention": "7d", "expiration": "never", "deadLetterTopic": "events-dlq (max 5)", "exactlyOnce": "on"}, map[string]string{"env": "prod", "team": "web"}),
+		pubsubSub("projects/demo-project", "events-bq", "ACTIVE", map[string]string{"topic": "events", "delivery": "BigQuery (demo-project:analytics.events)", "ackDeadline": "10s", "retention": "7d", "expiration": "31d"}, map[string]string{"env": "prod", "team": "data"}),
+		under(pubsubSub("projects/demo-project", "events-sub", "ACTIVE", map[string]string{"topic": "events", "delivery": "pull", "ackDeadline": "30s", "retention": "7d", "expiration": "never", "deadLetterTopic": "events-dlq (max 5)", "exactlyOnce": "on"}, map[string]string{"env": "prod", "team": "web"}), "projects/demo-project/topics/events", model.FacetSubscriptions),
+		under(pubsubSub("projects/demo-project", "events-bq", "ACTIVE", map[string]string{"topic": "events", "delivery": "BigQuery (demo-project:analytics.events)", "ackDeadline": "10s", "retention": "7d", "expiration": "31d"}, map[string]string{"env": "prod", "team": "data"}), "projects/demo-project/topics/events", model.FacetSubscriptions),
+		pubsubSchema("projects/demo-project", "event-schema", "AVRO", "a1b2c3d4", "2025-04-10T15:30:00Z", `{"type":"record","name":"Event","fields":[{"name":"id","type":"string"},{"name":"type","type":"string"}]}`),
+		pubsubSnapshot("projects/demo-project", "events-before-deploy", "events", "2026-12-05 00:00 UTC", map[string]string{"env": "prod"}),
+		resourceBinding("projects/demo-project/topics/events", "roles/pubsub.publisher", "serviceAccount:deployer@demo-project.iam.gserviceaccount.com"),
+		resourceBinding("projects/demo-project/topics/events-dlq", "roles/pubsub.publisher", "serviceAccount:service-123456789012@gcp-sa-pubsub.iam.gserviceaccount.com"),
+		resourceBinding("projects/demo-project/subscriptions/events-sub", "roles/pubsub.subscriber", "serviceAccount:deployer@demo-project.iam.gserviceaccount.com"),
+		resourceBinding("projects/demo-project/subscriptions/events-bq", "roles/pubsub.viewer", "group:data-eng@example.com"),
+		resourceBinding("projects/demo-project/schemas/event-schema", "roles/pubsub.viewer", "group:platform@example.com"),
+		resourceBinding("projects/demo-project/snapshots/events-before-deploy", "roles/pubsub.viewer", "group:platform@example.com"),
 		extra(ordered(vpc("projects/demo-project/global/networks/default", "default", "projects/demo-project", "Default network for the project", map[string]string{"subnetMode": "auto", "subnets": "1", "routingMode": "REGIONAL", "mtu": "1460", "peerings": "servicenetworking-googleapis-com (ACTIVE)", "networkId": "4817392027461829374"}), "subnetMode", "subnets", "routingMode", "mtu", "peerings", "networkId"), "", "2023-06-30T12:00:00Z", nil),
 		res("projects/demo-project/locations/us-central1/functions/resize-images", "resize-images", model.ServiceCloudFunctions, "projects/demo-project", "us-central1", model.StatusError, "Image thumbnailer", map[string]string{"runtime": "go122", "trigger": "gcs"}),
 		binding("projects/demo-project", "roles/owner", "", "user:alice@example.com", "user:bob@example.com", "group:platform@example.com"),
@@ -719,6 +732,41 @@ func bucketBinding(bucket, role string, members ...string) model.Resource {
 	r.ParentID = bucket
 	r.FacetID = model.FacetPermissions
 	return r
+}
+
+func pubsubTopic(scope, name, state string, md, labels map[string]string, hasSubs bool) model.Resource {
+	r := res(scope+"/topics/"+name, name, model.ServicePubSub, scope, "global", model.StatusHealthy, "", md)
+	r.State = state
+	r.Labels = labels
+	if hasSubs {
+		r.Facets = append(r.Facets, model.Facet{ID: model.FacetSubscriptions, Label: "Subscriptions"})
+	}
+	r.Facets = append(r.Facets, model.Facet{ID: model.FacetPermissions, Label: "Permissions", Optional: true})
+	return ordered(r, "retention", "schema", "storageRegions", "ingestion", "kmsKey")
+}
+
+func pubsubSub(scope, name, state string, md, labels map[string]string) model.Resource {
+	r := res(scope+"/subscriptions/"+name, name, model.ServicePubSubSubscription, scope, "global", model.StatusHealthy, "", md)
+	r.State = state
+	r.Labels = labels
+	r.Facets = []model.Facet{{ID: model.FacetPermissions, Label: "Permissions", Optional: true}}
+	return ordered(r, "topic", "delivery", "ackDeadline", "retention", "expiration", "filter", "deadLetterTopic", "retry", "ordering", "exactlyOnce", "retainAcked")
+}
+
+func pubsubSchema(scope, name, schemaType, revID, created, def string) model.Resource {
+	md := map[string]string{"type": schemaType, "revision": revID}
+	r := extra(res(scope+"/schemas/"+name, name, model.ServicePubSubSchema, scope, "global", model.StatusUnknown, "", md), "", created, nil)
+	r.Copies = []model.Copy{{Title: "Schema definition", Label: "schema definition", Text: def}}
+	r.Facets = []model.Facet{{ID: model.FacetPermissions, Label: "Permissions", Optional: true}}
+	return ordered(r, "type", "revision")
+}
+
+func pubsubSnapshot(scope, name, topic, expires string, labels map[string]string) model.Resource {
+	md := map[string]string{"topic": topic, "expires": expires}
+	r := res(scope+"/snapshots/"+name, name, model.ServicePubSubSnapshot, scope, "global", model.StatusUnknown, "", md)
+	r.Labels = labels
+	r.Facets = []model.Facet{{ID: model.FacetPermissions, Label: "Permissions", Optional: true}}
+	return ordered(r, "topic", "expires")
 }
 
 // ResourcesFor returns fixtures attached to a single CRM node.

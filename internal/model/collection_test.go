@@ -199,7 +199,7 @@ func TestGroupByProduct(t *testing.T) {
 	items := []Resource{
 		{ID: "b", Name: "bucket", Service: ServiceCloudStorage},
 		{ID: "n", Name: "default", Service: ServiceVPC},
-		{ID: "t", Name: "events", Service: ServicePubSub},
+		{ID: "s", Name: "api", Service: ServiceCloudRun},
 		{ID: "vm", Name: "web-1", Service: ServiceComputeEngine},
 		{ID: "ip", Name: "web-ip", Service: ServiceAddress},
 	}
@@ -218,7 +218,7 @@ func TestGroupByProduct(t *testing.T) {
 	}
 	want := []section{
 		{"", []ServiceType{ServiceCloudStorage}},
-		{"", []ServiceType{ServicePubSub}},
+		{"", []ServiceType{ServiceCloudRun}},
 		{ServiceComputeEngine, []ServiceType{ServiceComputeEngine}},
 		{ServiceVPC, []ServiceType{ServiceVPC, ServiceAddress}},
 	}

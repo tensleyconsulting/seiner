@@ -229,7 +229,7 @@ func TestProvidersRenderAsTheyArrive(t *testing.T) {
 	t.Parallel()
 	var providers []model.ResourceProvider
 	for _, p := range fake.Providers() {
-		if svc := p.Service(); svc == model.ServiceCloudStorage || svc == model.ServicePubSub {
+		if svc := p.Service(); svc == model.ServiceCloudStorage || svc == model.ServiceCloudRun {
 			providers = append(providers, p)
 		}
 	}
@@ -265,7 +265,7 @@ func TestProvidersRenderAsTheyArrive(t *testing.T) {
 	}
 	m.nav.GoTop()
 	view := m.nav.View()
-	for _, label := range []string{"Cloud Storage", "Pub/Sub Topics"} {
+	for _, label := range []string{"Cloud Storage", "Cloud Run Services"} {
 		if !strings.Contains(view, label) {
 			t.Fatalf("missing %s:\n%s", label, view)
 		}

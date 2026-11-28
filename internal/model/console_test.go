@@ -191,6 +191,51 @@ func TestConsoleURL(t *testing.T) {
 			want: []string{"/networking/networks/list?", "project=demo-project"},
 		},
 		{
+			name: "pubsub product node",
+			r:    ProductGroupResource(HierarchyNode{ID: "projects/demo-project", Name: "demo-project", Kind: KindProject}.Resource(), ServicePubSub, 4),
+			want: []string{"/cloudpubsub/topic/list?", "project=demo-project"},
+		},
+		{
+			name: "pubsub topic",
+			r: Resource{
+				ID:      "projects/demo-project/topics/events",
+				Name:    "events",
+				Service: ServicePubSub,
+				ScopeID: "projects/demo-project",
+			},
+			want: []string{"/cloudpubsub/topic/detail/events?", "project=demo-project"},
+		},
+		{
+			name: "pubsub subscription",
+			r: Resource{
+				ID:      "projects/demo-project/subscriptions/events-sub",
+				Name:    "events-sub",
+				Service: ServicePubSubSubscription,
+				ScopeID: "projects/demo-project",
+			},
+			want: []string{"/cloudpubsub/subscription/detail/events-sub?", "project=demo-project"},
+		},
+		{
+			name: "pubsub schema",
+			r: Resource{
+				ID:      "projects/demo-project/schemas/event-schema",
+				Name:    "event-schema",
+				Service: ServicePubSubSchema,
+				ScopeID: "projects/demo-project",
+			},
+			want: []string{"/cloudpubsub/schema/detail/event-schema?", "project=demo-project"},
+		},
+		{
+			name: "pubsub snapshot",
+			r: Resource{
+				ID:      "projects/demo-project/snapshots/events-backup",
+				Name:    "events-backup",
+				Service: ServicePubSubSnapshot,
+				ScopeID: "projects/demo-project",
+			},
+			want: []string{"/cloudpubsub/snapshot/list?", "project=demo-project"},
+		},
+		{
 			name: "compute product node",
 			r:    ProductGroupResource(HierarchyNode{ID: "projects/demo-project", Name: "demo-project", Kind: KindProject}.Resource(), ServiceComputeEngine, 1),
 			want: []string{"/compute/instances?", "project=demo-project"},
