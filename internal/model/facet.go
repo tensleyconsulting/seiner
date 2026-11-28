@@ -77,6 +77,8 @@ const (
 	FacetCertificates           = "certificates"
 	FacetCRLs                   = "crls"
 	FacetSubscriptions          = "subscriptions"
+	FacetRevisions              = "revisions"
+	FacetExecutions             = "executions"
 	// FacetRolePermissions is the permissions an IAM role grants, on a
 	// custom role or a role binding. FacetPermissions is a resource's
 	// own bindings.

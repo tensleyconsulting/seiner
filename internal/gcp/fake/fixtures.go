@@ -33,7 +33,14 @@ func Resources() []model.Resource {
 		extra(ordered(bucket("projects/demo-project/buckets/audit-logs", "audit-logs", "projects/demo-project", "us-east1", "Audit log archive", map[string]string{"storageClass": "NEARLINE", "locationType": "region", "access": "uniform", "publicAccessPrevention": "enforced", "versioning": "disabled", "retention": "2555 days (locked)", "softDelete": "7 days", "defaultEventBasedHold": "enabled", "kmsKey": "projects/demo-project/locations/us-east1/keyRings/audit/cryptoKeys/logs"}), bucketFields...), "", "2023-07-01T00:00:00Z", map[string]string{"retention": "7y"}),
 		extra(cluster("projects/demo-project/locations/us-central1/clusters/production-cluster", "production-cluster", "projects/demo-project", "us-central1", "Primary GKE cluster", map[string]string{"mode": "Standard", "version": "1.31.5-gke.100", "releaseChannel": "REGULAR", "locationType": "regional", "nodes": "7", "nodePools": "2 (default-pool, gpu-pool)", "endpoint": "198.51.100.40", "privateNodes": "on", "network": "default", "subnetwork": "default", "podRange": "10.4.0.0/14", "servicesRange": "10.8.0.0/20", "workloadPool": "demo-project.svc.id.goog", "publicEndpoint": "off", "authorizedNetworks": "1", "dataplane": "V2", "etcdEncryption": "projects/demo-project/locations/us-central1/keyRings/app-keys/cryptoKeys/secrets", "shieldedNodes": "on", "maintenance": "FREQ=WEEKLY;BYDAY=SA,SU, 02:00–06:00 UTC", "maintenanceExclusions": "1"}, "authorizedNetworks", "corp-vpn 203.0.113.0/24", "maintenanceExclusions", "year-end-freeze  2026-12-20 – 2027-01-04"), "RUNNING", "2024-11-04T16:20:00Z", map[string]string{"env": "prod", "team": "platform"}),
 		extra(ordered(res("projects/demo-project/zones/us-central1-a/instances/web-1", "web-1", model.ServiceComputeEngine, "projects/demo-project", "us-central1-a", model.StatusHealthy, "Frontend VM", map[string]string{"machineType": "e2-medium", "cpuPlatform": "Intel Broadwell", "internalIP": "10.128.0.2", "externalIP": "198.51.100.67", "network": "default", "subnetwork": "default", "disks": "1 (boot 20 GB)", "serviceAccount": "123456789012-compute@developer.gserviceaccount.com", "networkTags": "http-server,https-server", "provisioning": "STANDARD", "maintenance": "MIGRATE, auto restart", "shieldedVM": "secure boot, vTPM, integrity monitoring", "osLogin": "true", "deletionProtection": "on", "lastStarted": "2025-09-30 07:12 UTC"}), instanceFields...), "RUNNING", "2025-01-15T18:04:12Z", map[string]string{"env": "prod", "team": "web"}),
-		res("projects/demo-project/locations/us-central1/services/api-gateway", "api-gateway", model.ServiceCloudRun, "projects/demo-project", "us-central1", model.StatusWarning, "Public API", map[string]string{"revision": "api-gateway-00042", "cpu": "2"}),
+		cloudRunService("projects/demo-project", "us-central1", "api-gateway", "Public API", "READY", "2024-09-12T14:20:00Z", map[string]string{"url": "https://api-gateway-abc123-uc.a.run.app", "ingress": "all", "revision": "api-gateway-00042", "traffic": "100% latest", "image": "us-central1-docker.pkg.dev/demo-project/app-images/api:v2.4", "cpu": "2", "memory": "1Gi", "scaling": "1–20", "concurrency": "80", "timeout": "300s", "serviceAccount": "deployer@demo-project.iam.gserviceaccount.com"}, map[string]string{"env": "prod", "team": "web"}),
+		cloudRunRevision("projects/demo-project", "us-central1", "api-gateway", "api-gateway-00042", "READY", "2025-10-18T09:15:00Z", map[string]string{"image": "us-central1-docker.pkg.dev/demo-project/app-images/api:v2.4", "cpu": "2", "memory": "1Gi", "scaling": "1–20", "concurrency": "80", "timeout": "300s", "serviceAccount": "deployer@demo-project.iam.gserviceaccount.com"}),
+		cloudRunRevision("projects/demo-project", "us-central1", "api-gateway", "api-gateway-00041", "READY", "2025-10-02T16:40:00Z", map[string]string{"image": "us-central1-docker.pkg.dev/demo-project/app-images/api:v2.3", "cpu": "2", "memory": "1Gi", "scaling": "1–20", "concurrency": "80", "timeout": "300s", "serviceAccount": "deployer@demo-project.iam.gserviceaccount.com"}),
+		resourceBinding("projects/demo-project/locations/us-central1/services/api-gateway", "roles/run.invoker", "allUsers"),
+		cloudRunJob("projects/demo-project", "us-central1", "nightly-report", "READY", "2025-02-01T08:00:00Z", map[string]string{"image": "us-central1-docker.pkg.dev/demo-project/app-images/reports:v1.2", "cpu": "1", "memory": "512Mi", "tasks": "4 (parallelism 2)", "maxRetries": "3", "timeout": "600s", "executions": "42", "latestExecution": "nightly-report-9f8e7 (EXECUTION_SUCCEEDED)", "serviceAccount": "deployer@demo-project.iam.gserviceaccount.com"}, map[string]string{"env": "prod", "team": "data"}),
+		cloudRunExecution("projects/demo-project", "us-central1", "nightly-report", "nightly-report-9f8e7", "SUCCEEDED", "2026-10-30T03:00:00Z", map[string]string{"tasks": "4/4 succeeded", "parallelism": "2", "started": "2026-10-30 03:00 UTC", "completed": "2026-10-30 03:04 UTC"}),
+		cloudRunExecution("projects/demo-project", "us-central1", "nightly-report", "nightly-report-4c2a1", "FAILED", "2026-10-29T03:00:00Z", map[string]string{"tasks": "3/4 succeeded, 1 failed", "parallelism": "2", "started": "2026-10-29 03:00 UTC", "completed": "2026-10-29 03:06 UTC"}),
+		resourceBinding("projects/demo-project/locations/us-central1/jobs/nightly-report", "roles/run.invoker", "serviceAccount:deployer@demo-project.iam.gserviceaccount.com"),
 		extra(sqlInstance("postgres-prod", map[string]string{"engine": "POSTGRES_16", "edition": "ENTERPRISE_PLUS", "tier": "db-perf-optimized-N-4", "role": "primary", "availability": "REGIONAL", "zone": "us-central1-a (standby us-central1-c)", "connectionName": "demo-project:us-central1:postgres-prod", "privateIP": "10.20.0.3", "network": "default", "storage": "250 GB PD_SSD, auto-resize", "backups": "on, point-in-time recovery", "deletionProtection": "on", "replicas": "postgres-prod-replica", "publicAccess": "off", "ssl": "ENCRYPTED_ONLY", "kmsKey": "projects/demo-project/locations/us-central1/keyRings/app-keys/cryptoKeys/secrets", "backupWindow": "02:00 UTC", "backupRetention": "14 backups", "logRetention": "7 days", "maintenance": "Sun 03:00 UTC, stable", "nextMaintenance": "2026-11-08 03:00 UTC", "queryInsights": "on", "flags": "2"}, "max_connections=500", "log_min_duration_statement=250"), "RUNNABLE", "2024-05-02T08:00:00Z", map[string]string{"env": "prod", "team": "platform"}),
 		sqlDatabase("postgres-prod", "postgres", "UTF8", "en_US.UTF8"),
 		sqlDatabase("postgres-prod", "app", "UTF8", "en_US.UTF8"),
@@ -767,6 +774,38 @@ func pubsubSnapshot(scope, name, topic, expires string, labels map[string]string
 	r.Labels = labels
 	r.Facets = []model.Facet{{ID: model.FacetPermissions, Label: "Permissions", Optional: true}}
 	return ordered(r, "topic", "expires")
+}
+
+func cloudRunService(scope, loc, name, desc, state, created string, md, labels map[string]string) model.Resource {
+	r := extra(res(scope+"/locations/"+loc+"/services/"+name, name, model.ServiceCloudRun, scope, loc, model.StatusHealthy, desc, md), state, created, labels)
+	r.Facets = []model.Facet{
+		{ID: model.FacetRevisions, Label: "Revisions"},
+		{ID: model.FacetPermissions, Label: "Permissions", Optional: true},
+	}
+	return ordered(r, "url", "ingress", "revision", "traffic", "image", "cpu", "memory", "scaling", "concurrency", "timeout", "serviceAccount", "vpcAccess", "executionEnv", "iap", "invokerIAM")
+}
+
+func cloudRunRevision(scope, loc, svc, name, state, created string, md map[string]string) model.Resource {
+	r := extra(res(scope+"/locations/"+loc+"/revisions/"+name, name, model.ServiceCloudRunRevision, scope, loc, model.StatusHealthy, "", md), state, created, nil)
+	return under(ordered(r, "image", "cpu", "memory", "scaling", "concurrency", "timeout", "serviceAccount", "executionEnv"), scope+"/locations/"+loc+"/services/"+svc, model.FacetRevisions)
+}
+
+func cloudRunJob(scope, loc, name, state, created string, md, labels map[string]string) model.Resource {
+	r := extra(res(scope+"/locations/"+loc+"/jobs/"+name, name, model.ServiceCloudRunJob, scope, loc, model.StatusHealthy, "", md), state, created, labels)
+	r.Facets = []model.Facet{
+		{ID: model.FacetExecutions, Label: "Executions"},
+		{ID: model.FacetPermissions, Label: "Permissions", Optional: true},
+	}
+	return ordered(r, "image", "cpu", "memory", "tasks", "maxRetries", "timeout", "executions", "latestExecution", "serviceAccount")
+}
+
+func cloudRunExecution(scope, loc, job, name, state, created string, md map[string]string) model.Resource {
+	st := model.StatusHealthy
+	if state == "FAILED" {
+		st = model.StatusError
+	}
+	r := extra(res(scope+"/locations/"+loc+"/jobs/"+job+"/executions/"+name, name, model.ServiceCloudRunExecution, scope, loc, st, "", md), state, created, nil)
+	return under(ordered(r, "tasks", "parallelism", "started", "completed"), scope+"/locations/"+loc+"/jobs/"+job, model.FacetExecutions)
 }
 
 // ResourcesFor returns fixtures attached to a single CRM node.

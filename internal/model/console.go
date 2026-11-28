@@ -176,6 +176,26 @@ func pubsubConsole(r Resource, s ConsoleScope) string {
 	return namedConsole("/cloudpubsub/topic/detail/", "")(r, s)
 }
 
+// cloudRunConsole links a Cloud Run product node to the overview, a service to
+// its metrics page, a revision to its parent service's revisions tab, and a job
+// execution to its tasks page.
+func cloudRunConsole(r Resource, s ConsoleScope) string {
+	if r.IsProductGroup() {
+		return consoleURL("/run", projectQuery(s.Project))
+	}
+	switch r.Service {
+	case ServiceCloudRunRevision:
+		if n, ok := ParseName(r.ParentID); ok && n.Location != "" && n.Name != "" {
+			return consoleURL("/run/detail/"+url.PathEscape(n.Location)+"/"+url.PathEscape(n.Name)+"/revisions", projectQuery(s.Project))
+		}
+		return consoleURL("/run", projectQuery(s.Project))
+	case ServiceCloudRunExecution:
+		return locatedConsole("/run/jobs/executions/details/", "/tasks")(r, s)
+	default:
+		return locatedConsole("/run/detail/", "/metrics")(r, s)
+	}
+}
+
 func computeConsole(r Resource, s ConsoleScope) string {
 	if r.IsProductGroup() {
 		return consoleURL("/compute/instances", projectQuery(s.Project))

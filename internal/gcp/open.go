@@ -13,6 +13,7 @@ import (
 	"github.com/tensleyconsulting/seiner/internal/gcp/adapters/bigquery"
 	"github.com/tensleyconsulting/seiner/internal/gcp/adapters/certmanager"
 	"github.com/tensleyconsulting/seiner/internal/gcp/adapters/clouddns"
+	"github.com/tensleyconsulting/seiner/internal/gcp/adapters/cloudrun"
 	"github.com/tensleyconsulting/seiner/internal/gcp/adapters/cloudsql"
 	"github.com/tensleyconsulting/seiner/internal/gcp/adapters/compute"
 	"github.com/tensleyconsulting/seiner/internal/gcp/adapters/crm"
@@ -153,6 +154,7 @@ func liveProviders(g *lazy.Group, rm *lazy.Value[crm.Clients], opts []option.Cli
 	vpcscAPI := vpcsc.NewLazy(opts...)            // likewise
 	certAPI := certmanager.NewLazy(opts...)       // likewise
 	privatecaAPI := privateca.NewLazy(opts...)    // likewise
+	cloudrunAPI := cloudrun.NewLazy(opts...)      // likewise
 	pubsubAPI := pubsub.NewLazy(opts...)          // likewise
 	ncAPI := networkconnectivity.NewLazy(opts...) // likewise
 	workspaceAPI := workspace.NewLazy(g, opts...) // likewise
@@ -172,6 +174,8 @@ func liveProviders(g *lazy.Group, rm *lazy.Value[crm.Clients], opts []option.Cli
 		bigquery.NewCommitments(bqReservations),
 		bigquery.NewLazyTransfers(opts...),
 		bigquery.NewLazyConnections(bqLocs, opts...),
+		cloudrun.NewServices(cloudrunAPI),
+		cloudrun.NewJobs(cloudrunAPI),
 		pubsub.NewTopics(pubsubAPI),
 		pubsub.NewSubscriptions(pubsubAPI),
 		pubsub.NewSchemas(pubsubAPI),
