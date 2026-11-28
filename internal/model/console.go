@@ -196,6 +196,31 @@ func cloudRunConsole(r Resource, s ConsoleScope) string {
 	}
 }
 
+// firestoreConsole links a Firestore database to its Data page, an index to
+// its database's Composite Indexes tab, and a backup or backup schedule to its
+// database's Disaster Recovery tab.
+func firestoreConsole(r Resource, s ConsoleScope) string {
+	db := r.Name
+	if r.Service != ServiceFirestore {
+		if n, ok := ParseName(r.ParentID); ok && n.Kind == "databases" && n.Name != "" {
+			db = n.Name
+		} else if n, ok := ParseName(r.ID); ok && n.Kind == "databases" && n.Name != "" {
+			db = n.Name
+		}
+	}
+	if db == "" {
+		return consoleURL("/firestore/databases", projectQuery(s.Project))
+	}
+	suffix := "/data"
+	switch r.Service {
+	case ServiceFirestoreIndex:
+		suffix = "/indexes/composite"
+	case ServiceFirestoreBackupSchedule, ServiceFirestoreBackup:
+		suffix = "/disaster-recovery"
+	}
+	return consoleURL("/firestore/databases/"+url.PathEscape(db)+suffix, projectQuery(s.Project))
+}
+
 func computeConsole(r Resource, s ConsoleScope) string {
 	if r.IsProductGroup() {
 		return consoleURL("/compute/instances", projectQuery(s.Project))

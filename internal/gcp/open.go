@@ -17,6 +17,7 @@ import (
 	"github.com/tensleyconsulting/seiner/internal/gcp/adapters/cloudsql"
 	"github.com/tensleyconsulting/seiner/internal/gcp/adapters/compute"
 	"github.com/tensleyconsulting/seiner/internal/gcp/adapters/crm"
+	"github.com/tensleyconsulting/seiner/internal/gcp/adapters/firestore"
 	"github.com/tensleyconsulting/seiner/internal/gcp/adapters/gcs"
 	"github.com/tensleyconsulting/seiner/internal/gcp/adapters/gke"
 	"github.com/tensleyconsulting/seiner/internal/gcp/adapters/iam"
@@ -180,6 +181,7 @@ func liveProviders(g *lazy.Group, rm *lazy.Value[crm.Clients], opts []option.Cli
 		pubsub.NewSubscriptions(pubsubAPI),
 		pubsub.NewSchemas(pubsubAPI),
 		pubsub.NewSnapshots(pubsubAPI),
+		firestore.NewLazy(opts...),
 		compute.NewInstances(computeAPI),
 		compute.NewNetworks(computeAPI),
 		compute.NewAddresses(computeAPI),

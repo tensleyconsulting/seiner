@@ -62,7 +62,10 @@ func Resources() []model.Resource {
 		sqlBackup("mysql-legacy", "1761804000000", "2026-10-30T06:00:03Z", "SUCCESSFUL", "", map[string]string{"type": "AUTOMATED", "backupKind": "SNAPSHOT", "location": "us", "ended": "2026-10-30 06:01 UTC", "duration": "1m7s", "id": "1761804000000"}),
 		extra(ordered(res("projects/demo-project/locations/us-central1/instances/session-cache", "session-cache", model.ServiceRedis, "projects/demo-project", "us-central1", model.StatusHealthy, "", map[string]string{"displayName": "Web session cache", "version": "REDIS_7_2", "tier": "STANDARD_HA", "capacity": "5 GB", "zone": "us-central1-a (standby us-central1-b)", "primaryEndpoint": "10.30.0.4:6379", "readEndpoint": "10.30.0.5:6379", "replicas": "1", "network": "default", "connectMode": "PRIVATE_SERVICE_ACCESS", "reservedIpRange": "10.30.0.0/29", "auth": "on", "transitEncryption": "SERVER_AUTHENTICATION", "persistence": "RDB"}), redisFields...), "READY", "2024-08-20T13:00:00Z", map[string]string{"env": "prod", "team": "web"}),
 		valkeyFix(),
-		res("projects/demo-project/databases/app-db", "app-db", model.ServiceFirestore, "projects/demo-project", "nam5", "", "Firestore native database", map[string]string{"type": "FIRESTORE_NATIVE"}),
+		firestoreDatabase("projects/demo-project", "app-db", "nam5", "2024-03-15T10:00:00Z", map[string]string{"type": "FIRESTORE_NATIVE", "edition": "STANDARD", "concurrency": "OPTIMISTIC", "pitr": "enabled", "versionRetention": "7d", "deleteProtection": "enabled"}),
+		firestoreIndex("projects/demo-project", "app-db", "nam5", "orders", "CICAgOj1", "orders (status ASC, createdAt DESC)", "READY", map[string]string{"collectionGroup": "orders", "fields": "status ASC, createdAt DESC", "queryScope": "COLLECTION", "apiScope": "ANY_API"}),
+		firestoreBackupSchedule("projects/demo-project", "app-db", "nam5", "daily-1", "daily (7d retention)", "2024-06-01T00:00:00Z", map[string]string{"recurrence": "daily", "retention": "7d"}),
+		firestoreBackup("projects/demo-project", "app-db", "nam5", "b1761789600", "2026-10-30 02:00 UTC", "READY", "2026-10-30T02:00:00Z", map[string]string{"expires": "2026-11-06 02:00 UTC", "size": "12.4 MiB", "documents": "48210", "indexes": "4"}),
 		pubsubTopic("projects/demo-project", "events", "ACTIVE", map[string]string{"retention": "7d", "schema": "event-schema (JSON)", "storageRegions": "us-central1, us-east1", "kmsKey": "projects/demo-project/locations/us-central1/keyRings/app-keys/cryptoKeys/secrets"}, map[string]string{"env": "prod", "team": "platform"}, true),
 		pubsubTopic("projects/demo-project", "events-dlq", "ACTIVE", map[string]string{"retention": "14d"}, map[string]string{"env": "prod", "role": "dlq"}, false),
 		pubsubSub("projects/demo-project", "events-sub", "ACTIVE", map[string]string{"topic": "events", "delivery": "pull", "ackDeadline": "30s", "retention": "7d", "expiration": "never", "deadLetterTopic": "events-dlq (max 5)", "exactlyOnce": "on"}, map[string]string{"env": "prod", "team": "web"}),
@@ -806,6 +809,32 @@ func cloudRunExecution(scope, loc, job, name, state, created string, md map[stri
 	}
 	r := extra(res(scope+"/locations/"+loc+"/jobs/"+job+"/executions/"+name, name, model.ServiceCloudRunExecution, scope, loc, st, "", md), state, created, nil)
 	return under(ordered(r, "tasks", "parallelism", "started", "completed"), scope+"/locations/"+loc+"/jobs/"+job, model.FacetExecutions)
+}
+
+func firestoreDatabase(scope, name, loc, created string, md map[string]string) model.Resource {
+	r := extra(res(scope+"/databases/"+name, name, model.ServiceFirestore, scope, loc, model.StatusUnknown, "", md), "", created, nil)
+	r.Facets = []model.Facet{
+		{ID: model.FacetIndexes, Label: "Indexes", Optional: true},
+		{ID: model.FacetBackupSchedules, Label: "Backup Schedules", Optional: true},
+		{ID: model.FacetBackups, Label: "Backups", Optional: true},
+	}
+	return ordered(r, "type", "edition", "concurrency", "pitr", "versionRetention", "deleteProtection", "freeTier", "kmsKey")
+}
+
+func firestoreIndex(scope, db, loc, cg, idxID, name, state string, md map[string]string) model.Resource {
+	r := res(scope+"/databases/"+db+"/collectionGroups/"+cg+"/indexes/"+idxID, name, model.ServiceFirestoreIndex, scope, loc, model.StatusHealthy, "", md)
+	r.State = state
+	return under(ordered(r, "collectionGroup", "fields", "queryScope", "apiScope"), scope+"/databases/"+db, model.FacetIndexes)
+}
+
+func firestoreBackupSchedule(scope, db, loc, id, name, created string, md map[string]string) model.Resource {
+	r := extra(res(scope+"/databases/"+db+"/backupSchedules/"+id, name, model.ServiceFirestoreBackupSchedule, scope, loc, model.StatusUnknown, "", md), "", created, nil)
+	return under(ordered(r, "recurrence", "retention"), scope+"/databases/"+db, model.FacetBackupSchedules)
+}
+
+func firestoreBackup(scope, db, loc, id, name, state, created string, md map[string]string) model.Resource {
+	r := extra(res(scope+"/locations/"+loc+"/backups/"+id, name, model.ServiceFirestoreBackup, scope, loc, model.StatusHealthy, "", md), state, created, nil)
+	return under(ordered(r, "expires", "size", "documents", "indexes"), scope+"/databases/"+db, model.FacetBackups)
 }
 
 // ResourcesFor returns fixtures attached to a single CRM node.
