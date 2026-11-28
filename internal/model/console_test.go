@@ -339,6 +339,17 @@ func TestConsoleURL(t *testing.T) {
 			want: []string{"/firestore/databases/app-db/disaster-recovery?", "project=demo-project"},
 		},
 		{
+			name: "cloud function",
+			r: Resource{
+				ID:       "projects/demo-project/locations/us-central1/functions/resize-images",
+				Name:     "resize-images",
+				Service:  ServiceCloudFunctions,
+				ScopeID:  "projects/demo-project",
+				Location: "us-central1",
+			},
+			want: []string{"/functions/details/us-central1/resize-images?", "project=demo-project"},
+		},
+		{
 			name: "compute product node",
 			r:    ProductGroupResource(HierarchyNode{ID: "projects/demo-project", Name: "demo-project", Kind: KindProject}.Resource(), ServiceComputeEngine, 1),
 			want: []string{"/compute/instances?", "project=demo-project"},

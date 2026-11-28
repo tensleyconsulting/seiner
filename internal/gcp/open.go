@@ -13,6 +13,7 @@ import (
 	"github.com/tensleyconsulting/seiner/internal/gcp/adapters/bigquery"
 	"github.com/tensleyconsulting/seiner/internal/gcp/adapters/certmanager"
 	"github.com/tensleyconsulting/seiner/internal/gcp/adapters/clouddns"
+	"github.com/tensleyconsulting/seiner/internal/gcp/adapters/cloudfunctions"
 	"github.com/tensleyconsulting/seiner/internal/gcp/adapters/cloudrun"
 	"github.com/tensleyconsulting/seiner/internal/gcp/adapters/cloudsql"
 	"github.com/tensleyconsulting/seiner/internal/gcp/adapters/compute"
@@ -220,6 +221,7 @@ func liveProviders(g *lazy.Group, rm *lazy.Value[crm.Clients], opts []option.Cli
 		logging.NewSinks(loggingAPI),
 		logging.NewBuckets(loggingAPI),
 		logging.NewMetrics(loggingAPI),
+		cloudfunctions.NewLazy(opts...),
 		workstations.NewLazy(opts...),
 		artifactregistry.NewLazy(g, opts...),
 		artifactregistry.NewLazyVulnerabilities(opts...),

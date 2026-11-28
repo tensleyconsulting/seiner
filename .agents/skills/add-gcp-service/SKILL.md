@@ -27,9 +27,8 @@ PEM/attestation payloads (`Resource.Copies`). Put the open decisions—which
 resource types and facets to show, where they sit in the tree, and anything
 the API cannot do directly—to the user and build only after they answer.
 
-Some products already have a `ServiceSpec`, a fixture, and an SVG but no live
-adapter (Cloud Run, Pub/Sub, Firestore, Cloud Functions). If yours
-is one of them, skip to step 3. Leave the existing `ServiceType` string alone;
+If a product already has a `ServiceSpec`, a fixture, and an SVG but no live
+adapter, skip to step 3. Leave the existing `ServiceType` string alone;
 it is also the SVG filename and the Kitty image ID.
 
 ## 1. Model: one `ServiceSpec` entry

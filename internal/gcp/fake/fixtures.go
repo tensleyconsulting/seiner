@@ -81,7 +81,8 @@ func Resources() []model.Resource {
 		resourceBinding("projects/demo-project/schemas/event-schema", "roles/pubsub.viewer", "group:platform@example.com"),
 		resourceBinding("projects/demo-project/snapshots/events-before-deploy", "roles/pubsub.viewer", "group:platform@example.com"),
 		extra(ordered(vpc("projects/demo-project/global/networks/default", "default", "projects/demo-project", "Default network for the project", map[string]string{"subnetMode": "auto", "subnets": "1", "routingMode": "REGIONAL", "mtu": "1460", "peerings": "servicenetworking-googleapis-com (ACTIVE)", "networkId": "4817392027461829374"}), "subnetMode", "subnets", "routingMode", "mtu", "peerings", "networkId"), "", "2023-06-30T12:00:00Z", nil),
-		res("projects/demo-project/locations/us-central1/functions/resize-images", "resize-images", model.ServiceCloudFunctions, "projects/demo-project", "us-central1", model.StatusError, "Image thumbnailer", map[string]string{"runtime": "go122", "trigger": "gcs"}),
+		cloudFunction("projects/demo-project", "us-central1", "resize-images", "Image thumbnailer", "FAILED", "2024-11-12T15:00:00Z", map[string]string{"environment": "GEN_2", "runtime": "go122", "entryPoint": "ResizeImage", "trigger": "google.cloud.storage.object.v1.finalized", "memory": "256M", "cpu": "1", "timeout": "60s", "scaling": "0–10", "ingress": "internal", "serviceAccount": "deployer@demo-project.iam.gserviceaccount.com"}, map[string]string{"env": "prod", "team": "web"}),
+		resourceBinding("projects/demo-project/locations/us-central1/functions/resize-images", "roles/cloudfunctions.invoker", "serviceAccount:deployer@demo-project.iam.gserviceaccount.com"),
 		binding("projects/demo-project", "roles/owner", "", "user:alice@example.com", "user:bob@example.com", "group:platform@example.com"),
 		binding("projects/demo-project", "roles/editor", "", "group:platform@example.com", "serviceAccount:123456789012@cloudservices.gserviceaccount.com"),
 		binding("projects/demo-project", "roles/viewer", "", "user:carol@example.com", "group:auditors@example.com", "domain:example.com"),
@@ -835,6 +836,16 @@ func firestoreBackupSchedule(scope, db, loc, id, name, created string, md map[st
 func firestoreBackup(scope, db, loc, id, name, state, created string, md map[string]string) model.Resource {
 	r := extra(res(scope+"/locations/"+loc+"/backups/"+id, name, model.ServiceFirestoreBackup, scope, loc, model.StatusHealthy, "", md), state, created, nil)
 	return under(ordered(r, "expires", "size", "documents", "indexes"), scope+"/databases/"+db, model.FacetBackups)
+}
+
+func cloudFunction(scope, loc, name, desc, state, created string, md, labels map[string]string) model.Resource {
+	st := model.StatusHealthy
+	if state == "FAILED" {
+		st = model.StatusError
+	}
+	r := extra(res(scope+"/locations/"+loc+"/functions/"+name, name, model.ServiceCloudFunctions, scope, loc, st, desc, md), state, created, labels)
+	r.Facets = []model.Facet{{ID: model.FacetPermissions, Label: "Permissions", Optional: true}}
+	return ordered(r, "environment", "runtime", "entryPoint", "trigger", "url", "service", "memory", "cpu", "timeout", "scaling", "concurrency", "ingress", "vpcConnector", "serviceAccount", "kmsKey")
 }
 
 // ResourcesFor returns fixtures attached to a single CRM node.
