@@ -430,7 +430,8 @@ func TestCopyJSONOmitsRaw(t *testing.T) {
 	m := sized(newTestModel())
 	m = openBucket(m)
 	m = press(m, keyText("c"))
-	m = press(m, keyText("G"))
+	m = press(m, keyText("j"))
+	m = press(m, keyText("j"))
 	next, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	m = next.(Model)
 	got := clipboardText(t, cmd)
@@ -441,6 +442,25 @@ func TestCopyJSONOmitsRaw(t *testing.T) {
 		t.Fatal("raw leaked")
 	}
 	if !strings.Contains(m.status.Flash, "copied json") {
+		t.Fatalf("flash=%q", m.status.Flash)
+	}
+}
+
+func TestCopyField(t *testing.T) {
+	t.Parallel()
+	m := sized(newTestModel())
+	m = openBucket(m)
+	m = press(m, keyText("c"))
+	// Name -> ID -> JSON -> storageClass (first field on my-app-bucket).
+	m = press(m, keyText("j"))
+	m = press(m, keyText("j"))
+	m = press(m, keyText("j"))
+	next, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	m = next.(Model)
+	if got := clipboardText(t, cmd); got != "STANDARD" {
+		t.Fatalf("clipboard %q, want STANDARD", got)
+	}
+	if !strings.Contains(m.status.Flash, "copied storageClass") {
 		t.Fatalf("flash=%q", m.status.Flash)
 	}
 }

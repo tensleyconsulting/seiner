@@ -216,7 +216,7 @@ hold it.
 | `Esc` | Collapse / back / clear search |
 | `/` | Search |
 | `r` | Refresh |
-| `c` | Copy name / ID / JSON (and resource-specific extras) |
+| `c` | Copy name, ID, JSON, any detail field, or resource-specific extras |
 | `o` | Copy Cloud Console URL |
 | `f` | Follow a referenced GCP resource or jump to loaded resources that use it (`Used by`) |
 | `b` | Jump back to the previous resource |

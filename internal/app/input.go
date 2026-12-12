@@ -218,6 +218,12 @@ func (m Model) handleCopyKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case key.Matches(msg, m.keys.Down):
 		m.copyMenu.Move(1)
 		return m, nil
+	case key.Matches(msg, m.keys.PageUp):
+		m.copyMenu.Move(-8)
+		return m, nil
+	case key.Matches(msg, m.keys.PageDown):
+		m.copyMenu.Move(8)
+		return m, nil
 	}
 	return m, nil
 }
@@ -243,6 +249,12 @@ func (m Model) handleFollowKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case key.Matches(msg, m.keys.Down):
 		m.followMenu.Move(1)
+		return m, nil
+	case key.Matches(msg, m.keys.PageUp):
+		m.followMenu.Move(-8)
+		return m, nil
+	case key.Matches(msg, m.keys.PageDown):
+		m.followMenu.Move(8)
 		return m, nil
 	}
 	return m, nil
