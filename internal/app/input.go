@@ -37,8 +37,16 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	}
 
 	if m.search.Active {
+		prev := m.search.Query
 		if m.search.Handle(msg) {
+			changed := m.search.Query != prev
+			if changed {
+				m.outline.clearSearchOverrides()
+			}
 			m.rebuildOutline()
+			if changed {
+				m.selectFirstMatch()
+			}
 			m.syncLayout()
 			return m, nil
 		}
@@ -92,6 +100,7 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case key.Matches(msg, m.keys.Back):
 		if m.search.Query != "" {
 			m.search.Deactivate(true)
+			m.outline.clearSearchOverrides()
 			m.rebuildOutline()
 			m.syncLayout()
 			return m, nil
@@ -130,6 +139,17 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case key.Matches(msg, m.keys.Bottom):
 		m.moveCursor(0, false, true)
+		return m, nil
+	case key.Matches(msg, m.keys.PageUp):
+		m.movePage(-1)
+		return m, nil
+	case key.Matches(msg, m.keys.PageDown):
+		m.movePage(1)
+		return m, nil
+	case key.Matches(msg, m.keys.NextFacet):
+		if m.focus == PaneDetail {
+			m.details.CycleFacet()
+		}
 		return m, nil
 	case key.Matches(msg, m.keys.Up):
 		m.moveCursor(-1, false, false)
@@ -239,6 +259,17 @@ func (m *Model) moveCursor(delta int, top, bottom bool) {
 		}
 		m.syncDetails()
 	case PaneDetail:
+		if m.details.CanScroll() {
+			switch {
+			case top:
+				m.details.GoTop()
+			case bottom:
+				m.details.GoBottom()
+			default:
+				m.details.Scroll(delta)
+			}
+			return
+		}
 		switch {
 		case top:
 			m.details.GoFacetTop()
@@ -256,5 +287,17 @@ func (m *Model) moveCursor(delta int, top, bottom bool) {
 		default:
 			m.messages.Scroll(delta)
 		}
+	}
+}
+
+func (m *Model) movePage(delta int) {
+	switch m.focus {
+	case PaneNav:
+		m.nav.MovePage(delta)
+		m.syncDetails()
+	case PaneDetail:
+		m.details.ScrollPage(delta)
+	case PaneMessages:
+		m.messages.ScrollPage(delta)
 	}
 }

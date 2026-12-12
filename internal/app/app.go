@@ -312,6 +312,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		dark := msg.IsDark()
 		slog.Info("terminal background", "color", fmt.Sprint(msg.Color), "dark", dark)
 		styles.SetDark(dark)
+		m.details.Restyle()
 		m.messages.Restyle()
 		m.intro.Restyle()
 		return m, nil
@@ -420,7 +421,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.handleKey(msg)
 	case tea.PasteMsg:
 		if m.search.Paste(msg.Content) {
+			m.outline.clearSearchOverrides()
 			m.rebuildOutline()
+			m.selectFirstMatch()
 			m.syncLayout()
 		}
 		return m, nil

@@ -40,6 +40,8 @@ func (m *Model) Handle(msg tea.KeyPressMsg) (consumed bool) {
 	switch {
 	case key.Matches(msg, m.keys.ForceQuit):
 		return false
+	case msg.Text == "" && (msg.Code == tea.KeyUp || msg.Code == tea.KeyDown || msg.Code == tea.KeyPgUp || msg.Code == tea.KeyPgDown):
+		return false
 	case key.Matches(msg, m.keys.Back):
 		m.Deactivate(true)
 	case key.Matches(msg, m.keys.Select):

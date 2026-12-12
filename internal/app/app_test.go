@@ -849,3 +849,213 @@ func TestMessagesPaneToggle(t *testing.T) {
 		t.Fatal("an error should show the pane")
 	}
 }
+
+func TestSearchFindsProjectInsideUnopenedFolderWithoutLoading(t *testing.T) {
+	t.Parallel()
+	m := sized(newTestModel())
+	if strings.Contains(m.nav.View(), "security-project") {
+		t.Fatalf("security-project should start hidden under collapsed folders:\n%s", m.nav.View())
+	}
+
+	m = press(m, keyText("/"))
+	for _, r := range "security-project" {
+		next, cmd := m.Update(keyText(string(r)))
+		m = next.(Model)
+		if cmd != nil {
+			t.Fatalf("typing %q returned a command", r)
+		}
+	}
+	if !strings.Contains(m.nav.View(), "security-project") {
+		t.Fatalf("search missed project inside unopened folder:\n%s", m.nav.View())
+	}
+	if m.outline.loaded(scopeKey("folders/security")) || m.outline.loaded(scopeKey("projects/security-project")) {
+		t.Fatal("search must not load unopened scopes")
+	}
+
+	m = press(m, tea.KeyPressMsg{Code: tea.KeyEscape})
+	if strings.Contains(m.nav.View(), "security-project") {
+		t.Fatalf("clearing search should re-collapse unopened folders:\n%s", m.nav.View())
+	}
+}
+
+func TestExpandAndCollapseWhileSearching(t *testing.T) {
+	t.Parallel()
+	m := sized(newTestModel())
+	// Start from the top of the tree (an ancestor that stays visible) to
+	// verify search moves the cursor onto the matched project.
+	m = press(m, keyText("g"))
+	m = press(m, keyText("/"))
+	for _, r := range "security-project" {
+		m = press(m, keyText(string(r)))
+	}
+	row, _ := m.nav.SelectedRow()
+	if row.Resource.Name != "security-project" {
+		t.Fatalf("search cursor landed on %q, want security-project", row.Resource.Name)
+	}
+	// Arrow keys move through filtered results while search is active.
+	start := m.nav.Cursor()
+	m = press(m, tea.KeyPressMsg{Code: tea.KeyUp})
+	if m.nav.Cursor() == start {
+		t.Fatal("up arrow should move cursor while search is active")
+	}
+	m = press(m, tea.KeyPressMsg{Code: tea.KeyDown})
+	if m.nav.Cursor() != start {
+		t.Fatalf("down arrow moved cursor to %d, want %d", m.nav.Cursor(), start)
+	}
+	// Commit search query (keep filter active) and expand security-project.
+	m = press(m, tea.KeyPressMsg{Code: tea.KeyEnter})
+	if m.search.Active || m.search.Query != "security-project" {
+		t.Fatalf("search active=%v query=%q", m.search.Active, m.search.Query)
+	}
+	m = expandNamed(m, "security-project")
+	row, _ = m.nav.SelectedRow()
+	if !row.Expanded || !strings.Contains(m.nav.View(), "IAM") {
+		t.Fatalf("security-project should expand while searching:\n%s", m.nav.View())
+	}
+	// Rows underneath the matched project must stay collapsed rather than
+	// auto-expanding IAM / Role Bindings / Enabled Services.
+	for _, r := range m.nav.Rows() {
+		if r.Resource.Name == "IAM" || r.Resource.Name == "Enabled Services" {
+			if r.Expanded {
+				t.Fatalf("%q under matched security-project should not auto-expand:\n%s", r.Resource.Name, m.nav.View())
+			}
+		}
+	}
+	if strings.Contains(m.nav.View(), "Role Bindings") {
+		t.Fatalf("IAM under matched security-project should stay collapsed:\n%s", m.nav.View())
+	}
+	// Pressing Enter again collapses security-project while search stays active.
+	m = press(m, tea.KeyPressMsg{Code: tea.KeyEnter})
+	row, _ = m.nav.SelectedRow()
+	if row.Expanded {
+		t.Fatalf("security-project should collapse while searching:\n%s", m.nav.View())
+	}
+	// Collapsing an ancestor folder keeps it visible so it can be re-expanded.
+	m = jumpTo(m, "security")
+	m = press(m, tea.KeyPressMsg{Code: tea.KeyEnter})
+	row, _ = m.nav.SelectedRow()
+	if row.Resource.Name != "security" || row.Expanded {
+		t.Fatalf("security folder should stay visible and collapsed, got %+v", row)
+	}
+	m = press(m, tea.KeyPressMsg{Code: tea.KeyEnter})
+	row, _ = m.nav.SelectedRow()
+	if !row.Expanded || !strings.Contains(m.nav.View(), "security-project") {
+		t.Fatalf("security folder should re-expand while searching:\n%s", m.nav.View())
+	}
+}
+
+func TestSearchFindsLoadedCollapsedPrefixAndFacet(t *testing.T) {
+	t.Parallel()
+	m := sized(newTestModel())
+	m = expandNamed(m, "Cloud Storage")
+	m = expandNamed(m, "my-app-bucket")
+	m = expandNamed(m, "Objects")
+	// Collapse the bucket again after loading its Objects facet.
+	m = expandNamed(m, "my-app-bucket")
+	if strings.Contains(m.nav.View(), "logo.png") {
+		t.Fatalf("logo.png should be hidden when bucket is collapsed:\n%s", m.nav.View())
+	}
+
+	m = press(m, keyText("/"))
+	for _, r := range "logo.png" {
+		next, cmd := m.Update(keyText(string(r)))
+		m = next.(Model)
+		if cmd != nil {
+			t.Fatalf("typing %q returned a command", r)
+		}
+	}
+	if !strings.Contains(m.nav.View(), "logo.png") {
+		t.Fatalf("search missed loaded object inside collapsed bucket/prefix:\n%s", m.nav.View())
+	}
+
+	m = press(m, tea.KeyPressMsg{Code: tea.KeyEscape})
+	if strings.Contains(m.nav.View(), "logo.png") {
+		t.Fatalf("clearing search should restore collapsed bucket:\n%s", m.nav.View())
+	}
+}
+
+func TestDetailsScrollKeysTabAndFacetClick(t *testing.T) {
+	t.Parallel()
+	m := newTestModel()
+	// Use a short terminal so Cloud SQL details overflow and scroll.
+	next, _ := m.Update(tea.WindowSizeMsg{Width: 110, Height: 18})
+	m = next.(Model)
+
+	m = expandNamed(m, "Cloud Storage")
+	m = jumpTo(m, "my-app-bucket")
+	m = press(m, keyText("d"))
+	if m.focus != PaneDetail {
+		t.Fatalf("focus=%v want PaneDetail", m.focus)
+	}
+	if !m.details.CanScroll() {
+		t.Fatalf("expected my-app-bucket details to overflow at height 18:\n%s", ansi.Strip(m.details.View()))
+	}
+
+	// j/k/G/g/pgdown/pgup scroll the details body.
+	m = press(m, keyText("j"))
+	if m.details.ScrollOffset() != 1 {
+		t.Fatalf("after j: scroll=%d want 1", m.details.ScrollOffset())
+	}
+	m = press(m, keyText("G"))
+	bot := m.details.ScrollOffset()
+	if bot <= 1 {
+		t.Fatalf("after G: scroll=%d want >1", bot)
+	}
+	m = press(m, tea.KeyPressMsg{Code: tea.KeyPgUp})
+	if m.details.ScrollOffset() >= bot {
+		t.Fatalf("after pgup: scroll=%d want <%d", m.details.ScrollOffset(), bot)
+	}
+	m = press(m, keyText("g"))
+	if m.details.ScrollOffset() != 0 {
+		t.Fatalf("after g: scroll=%d want 0", m.details.ScrollOffset())
+	}
+
+	// Tab cycles the Browse facet even while details is scrollable.
+	first, _ := m.details.SelectedFacet()
+	m = press(m, tea.KeyPressMsg{Code: tea.KeyTab})
+	second, _ := m.details.SelectedFacet()
+	if second.ID == first.ID {
+		t.Fatalf("tab did not cycle facet: stayed on %+v", first)
+	}
+
+	// Clicking a Browse facet row in details opens it in the navigation pane.
+	detLines := strings.Split(ansi.Strip(m.details.View()), "\n")
+	objY := -1
+	for y, line := range detLines {
+		if strings.Contains(line, "Objects") {
+			objY = y
+			break
+		}
+	}
+	if objY < 0 {
+		t.Fatalf("Objects facet not visible in details:\n%s", strings.Join(detLines, "\n"))
+	}
+	clickX := m.nav.Width() + 4
+	clickY := m.bodyTop() + objY
+	next, cmd := m.Update(tea.MouseClickMsg{X: clickX, Y: clickY, Button: tea.MouseLeft})
+	m = drain(next.(Model), cmd)
+	if m.focus != PaneNav {
+		t.Fatalf("clicking Browse facet should focus nav, got %v", m.focus)
+	}
+	row, ok := m.nav.SelectedRow()
+	if !ok || row.Kind != resources.RowFacet || row.Facet.ID != model.FacetObjects {
+		t.Fatalf("clicking Objects facet selected %+v", row)
+	}
+}
+
+func TestPageKeysInNavigation(t *testing.T) {
+	t.Parallel()
+	m := newTestModel()
+	next, _ := m.Update(tea.WindowSizeMsg{Width: 110, Height: 14})
+	m = next.(Model)
+	m = press(m, keyText("g"))
+	start := m.nav.Cursor()
+	m = press(m, tea.KeyPressMsg{Code: tea.KeyPgDown})
+	if m.nav.Cursor() <= start+1 {
+		t.Fatalf("pgdown moved cursor from %d to %d", start, m.nav.Cursor())
+	}
+	m = press(m, tea.KeyPressMsg{Code: tea.KeyPgUp})
+	if m.nav.Cursor() != start {
+		t.Fatalf("pgup returned cursor to %d, want %d", m.nav.Cursor(), start)
+	}
+}

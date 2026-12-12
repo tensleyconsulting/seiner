@@ -133,6 +133,20 @@ func TestHandleCtrlCIsNotConsumed(t *testing.T) {
 	}
 }
 
+func TestHandleArrowAndPageKeysFallThrough(t *testing.T) {
+	t.Parallel()
+	m := New(keys.Default())
+	m.Activate()
+	for _, code := range []rune{tea.KeyUp, tea.KeyDown, tea.KeyPgUp, tea.KeyPgDown} {
+		if m.Handle(tea.KeyPressMsg{Code: code}) {
+			t.Fatalf("key %v should fall through to navigate filtered results", code)
+		}
+	}
+	if !m.Active {
+		t.Fatal("navigation keys should keep search active")
+	}
+}
+
 func TestViewHiddenWhenInactiveAndEmpty(t *testing.T) {
 	t.Parallel()
 	m := New(keys.Default())

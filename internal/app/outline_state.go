@@ -80,6 +80,11 @@ type relatedReq struct {
 type outlineState struct {
 	showFacets map[string]bool
 	showKids   map[loadKey]bool
+	// searchClosed and searchFacetsClosed record rows the user explicitly
+	// collapsed while a search query is set, overriding search auto-open
+	// until the query changes or is cleared.
+	searchClosed       map[loadKey]bool
+	searchFacetsClosed map[string]bool
 	// cache holds loaded children per scope or facet key, split by the
 	// provider that reported them so each arrival replaces only its own.
 	cache map[loadKey]map[model.ServiceType][]model.Resource
@@ -114,8 +119,10 @@ type outlineState struct {
 
 func newOutline() outlineState {
 	return outlineState{
-		showFacets:  map[string]bool{},
-		showKids:    map[loadKey]bool{},
+		showFacets:         map[string]bool{},
+		showKids:           map[loadKey]bool{},
+		searchClosed:       map[loadKey]bool{},
+		searchFacetsClosed: map[string]bool{},
 		cache:       map[loadKey]map[model.ServiceType][]model.Resource{},
 		complete:    map[loadKey]bool{},
 		errs:        map[loadKey][]model.ProviderError{},
@@ -324,6 +331,11 @@ func (o outlineState) noteRows(key loadKey, owner model.Resource, facet model.Fa
 		Depth:    depth,
 		Note:     fmt.Sprintf("… more not shown (limit %d)", shown),
 	}}
+}
+
+func (o *outlineState) clearSearchOverrides() {
+	clear(o.searchClosed)
+	clear(o.searchFacetsClosed)
 }
 
 // showGoogleSAs reports whether the Service Accounts collection collID

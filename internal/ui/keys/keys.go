@@ -8,8 +8,11 @@ type Map struct {
 	Down     key.Binding
 	Left     key.Binding
 	Right    key.Binding
-	Top      key.Binding
-	Bottom   key.Binding
+	Top       key.Binding
+	Bottom    key.Binding
+	PageUp    key.Binding
+	PageDown  key.Binding
+	NextFacet key.Binding
 	Select   key.Binding
 	Back     key.Binding
 	Search   key.Binding
@@ -55,6 +58,18 @@ func Default() Map {
 		Bottom: key.NewBinding(
 			key.WithKeys("G"),
 			key.WithHelp("G", "bottom"),
+		),
+		PageUp: key.NewBinding(
+			key.WithKeys("pgup", "ctrl+b"),
+			key.WithHelp("pgup/^b", "page up"),
+		),
+		PageDown: key.NewBinding(
+			key.WithKeys("pgdown", "ctrl+f"),
+			key.WithHelp("pgdn/^f", "page down"),
+		),
+		NextFacet: key.NewBinding(
+			key.WithKeys("tab"),
+			key.WithHelp("tab", "next facet"),
 		),
 		Select: key.NewBinding(
 			key.WithKeys("enter"),
@@ -121,8 +136,8 @@ func (m Map) ShortHelp() []key.Binding {
 
 func (m Map) FullHelp() [][]key.Binding {
 	return [][]key.Binding{
-		{m.Up, m.Down, m.Top, m.Bottom},
-		{m.Left, m.Right, m.Select, m.Back},
+		{m.Up, m.Down, m.PageUp, m.PageDown, m.Top, m.Bottom},
+		{m.Left, m.Right, m.Select, m.NextFacet, m.Back},
 		{m.Search, m.Refresh, m.Copy, m.Open, m.Details, m.Messages, m.View},
 		{m.Help, m.Quit},
 	}

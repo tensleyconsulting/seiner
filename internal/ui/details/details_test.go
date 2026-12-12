@@ -211,13 +211,121 @@ func TestViewKeepsFacetsAndActionsWhenFieldsOverflow(t *testing.T) {
 	if got := strings.Count(out, "\n") + 1; got != 34 {
 		t.Fatalf("height %d want 34:\n%s", got, out)
 	}
-	for _, want := range []string{"Objects", keys.Default().Open.Help().Desc, keys.Default().Copy.Help().Desc, "key00", "│ …"} {
+	for _, want := range []string{"Details ↓", "Objects", keys.Default().Open.Help().Desc, keys.Default().Copy.Help().Desc, "key00"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %q:\n%s", want, out)
 		}
 	}
 	if strings.Contains(out, "key29") {
-		t.Errorf("last field should be clipped:\n%s", out)
+		t.Errorf("last field should be below the fold before scrolling:\n%s", out)
+	}
+}
+
+func TestScrollRevealsOverflowingFieldsAndUpdatesTitle(t *testing.T) {
+	t.Parallel()
+	var fields []model.Field
+	for i := range 30 {
+		fields = append(fields, model.Field{Key: fmt.Sprintf("key%02d", i), Value: "v"})
+	}
+	r := model.Normalize(model.Resource{
+		ID: "b", Name: "b", Service: model.ServiceCloudStorage, Status: model.StatusHealthy,
+		Fields: fields,
+		Facets: []model.Facet{{ID: model.FacetObjects, Label: "Objects"}},
+	})
+	m := New(icons.TextRenderer{}, keys.Default())
+	m.SetSize(50, 20)
+	m.SetResource(&r)
+	if !m.CanScroll() {
+		t.Fatal("expected overflowing details to be scrollable")
+	}
+
+	top := ansi.Strip(m.View())
+	if !strings.Contains(top, "╭─ Details ↓ ─") || !strings.Contains(top, "key00") || strings.Contains(top, "key29") {
+		t.Fatalf("at top:\n%s", top)
+	}
+
+	m.Scroll(5)
+	mid := ansi.Strip(m.View())
+	if !strings.Contains(mid, "╭─ Details ↑↓ ─") || !strings.Contains(mid, "Cloud Storage") || !strings.Contains(mid, "Objects") {
+		t.Fatalf("in middle (header and footer must stay pinned):\n%s", mid)
+	}
+
+	m.GoBottom()
+	bot := ansi.Strip(m.View())
+	if !strings.Contains(bot, "╭─ Details ↑ ─") || !strings.Contains(bot, "key29") || strings.Contains(bot, "key00") {
+		t.Fatalf("at bottom:\n%s", bot)
+	}
+
+	// Updating the same resource preserves scroll offset.
+	m.SetResource(&r)
+	if m.ScrollOffset() == 0 {
+		t.Fatal("SetResource with same ID reset scroll offset")
+	}
+
+	// Switching to a different resource resets scroll offset.
+	other := model.Normalize(model.Resource{ID: "other", Name: "other", Service: model.ServiceCloudStorage})
+	m.SetResource(&other)
+	if m.ScrollOffset() != 0 {
+		t.Fatalf("SetResource with different ID kept scroll %d", m.ScrollOffset())
+	}
+
+	// GoTop / ScrollPage clamp cleanly.
+	m.SetResource(&r)
+	m.ScrollPage(1)
+	if m.ScrollOffset() <= 0 {
+		t.Fatal("ScrollPage(1) did not advance scroll")
+	}
+	m.GoTop()
+	if m.ScrollOffset() != 0 {
+		t.Fatalf("GoTop left scroll at %d", m.ScrollOffset())
+	}
+}
+
+func TestCycleFacetAndFacetAt(t *testing.T) {
+	t.Parallel()
+	r := model.Normalize(model.Resource{
+		ID: "b", Name: "b", Service: model.ServiceCloudStorage, Status: model.StatusHealthy,
+		Facets: []model.Facet{
+			{ID: model.FacetPermissions, Label: "Permissions"},
+			{ID: model.FacetObjects, Label: "Objects"},
+		},
+	})
+	m := New(icons.TextRenderer{}, keys.Default())
+	m.SetSize(50, 20)
+	m.SetResource(&r)
+
+	f, ok := m.SelectedFacet()
+	if !ok || f.ID != model.FacetPermissions {
+		t.Fatalf("initial facet = %+v, %v", f, ok)
+	}
+	m.CycleFacet()
+	if f, _ = m.SelectedFacet(); f.ID != model.FacetObjects {
+		t.Fatalf("after 1 CycleFacet = %+v", f)
+	}
+	m.CycleFacet()
+	if f, _ = m.SelectedFacet(); f.ID != model.FacetPermissions {
+		t.Fatalf("after wrap CycleFacet = %+v", f)
+	}
+
+	lines := strings.Split(ansi.Strip(m.View()), "\n")
+	for wantIdx, label := range []string{"Permissions", "Objects"} {
+		foundY := -1
+		for y, line := range lines {
+			if strings.Contains(line, label) {
+				foundY = y
+				break
+			}
+		}
+		if foundY < 0 {
+			t.Fatalf("facet %q not in view:\n%s", label, strings.Join(lines, "\n"))
+		}
+		gotIdx, ok := m.FacetAt(foundY)
+		if !ok || gotIdx != wantIdx {
+			t.Errorf("FacetAt(%d) = (%d, %v), want (%d, true)", foundY, gotIdx, ok, wantIdx)
+		}
+	}
+	if _, ok := m.FacetAt(1); ok {
+		t.Error("header row should not match a facet")
 	}
 }
 

@@ -101,7 +101,11 @@ func (m Model) handleMouseWheel(msg tea.MouseWheelMsg) (tea.Model, tea.Cmd) {
 	}
 	if m.inDetails(msg.X, msg.Y) {
 		m.focus = PaneDetail
-		m.details.MoveFacet(delta)
+		if m.details.CanScroll() {
+			m.details.Scroll(delta)
+		} else {
+			m.details.MoveFacet(delta)
+		}
 		m.syncLayout()
 		return m, nil
 	}
@@ -118,6 +122,12 @@ func (m Model) mouseSelect(x, y int, allowToggle bool) (tea.Model, tea.Cmd) {
 	if m.inDetails(x, y) {
 		m.focus = PaneDetail
 		m.syncLayout()
+		if allowToggle {
+			if idx, ok := m.details.FacetAt(y - m.bodyTop()); ok {
+				m.details.SelectFacet(idx)
+				return m.expandFromDetails()
+			}
+		}
 		return m, nil
 	}
 	if m.inMessages(x, y) {
