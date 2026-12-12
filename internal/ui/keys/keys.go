@@ -17,8 +17,10 @@ type Map struct {
 	Back     key.Binding
 	Search   key.Binding
 	Refresh  key.Binding
-	Copy     key.Binding
-	Open     key.Binding
+	Copy      key.Binding
+	Open      key.Binding
+	Follow    key.Binding
+	JumpBack  key.Binding
 	Details  key.Binding
 	Messages key.Binding
 	View     key.Binding
@@ -95,6 +97,14 @@ func Default() Map {
 			key.WithKeys("o"),
 			key.WithHelp("o", "open console"),
 		),
+		Follow: key.NewBinding(
+			key.WithKeys("f"),
+			key.WithHelp("f", "follow ref"),
+		),
+		JumpBack: key.NewBinding(
+			key.WithKeys("b"),
+			key.WithHelp("b", "jump back"),
+		),
 		Details: key.NewBinding(
 			key.WithKeys("d"),
 			key.WithHelp("d", "details"),
@@ -138,7 +148,7 @@ func (m Map) FullHelp() [][]key.Binding {
 	return [][]key.Binding{
 		{m.Up, m.Down, m.PageUp, m.PageDown, m.Top, m.Bottom},
 		{m.Left, m.Right, m.Select, m.NextFacet, m.Back},
-		{m.Search, m.Refresh, m.Copy, m.Open, m.Details, m.Messages, m.View},
+		{m.Search, m.Refresh, m.Copy, m.Open, m.Follow, m.JumpBack, m.Details, m.Messages, m.View},
 		{m.Help, m.Quit},
 	}
 }

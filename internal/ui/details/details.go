@@ -257,6 +257,9 @@ func (m Model) renderFooter(r model.Resource, innerW int) string {
 	foot.WriteString(styles.MutedStyle().Render(strings.Repeat("─", innerW)))
 	foot.WriteString("\n")
 	actions := []key.Binding{m.keys.Open, m.keys.Copy}
+	if len(model.Refs(r)) > 0 {
+		actions = append(actions, m.keys.Follow)
+	}
 	if len(r.Facets) > 0 {
 		actions = append(actions, m.keys.Select)
 	}

@@ -596,6 +596,8 @@ r            Refresh
 ?            Help
 c            Copy name / ID / JSON
 o            Copy Cloud Console URL
+f            Follow a referenced resource (opens overlay)
+b            Jump back to previous resource
 d            Details pane
 v            Switch view (Role Bindings: by role / by principal;
              Service Accounts: yours / all, including Google's)

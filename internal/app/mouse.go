@@ -19,7 +19,7 @@ const (
 )
 
 func (m Model) overlayOpen() bool {
-	return m.showHelp || m.showCopy
+	return m.showHelp || m.showCopy || m.showFollow
 }
 
 func (m Model) bodyTop() int {

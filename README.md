@@ -218,6 +218,8 @@ hold it.
 | `r` | Refresh |
 | `c` | Copy name / ID / JSON (and resource-specific extras) |
 | `o` | Copy Cloud Console URL |
+| `f` | Follow a referenced GCP resource (VPC, KMS key, service account, etc.) |
+| `b` | Jump back to the previous resource |
 | `d` | Details |
 | `m` | Show / hide messages pane |
 | `v` | Role Bindings: switch between by role and by principal. Service Accounts: show or hide Google's accounts |

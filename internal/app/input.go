@@ -26,6 +26,9 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if m.showCopy {
 		return m.handleCopyKey(msg)
 	}
+	if m.showFollow {
+		return m.handleFollowKey(msg)
+	}
 	if m.showHelp {
 		// Any key closes help; ctrl+c still quits outright.
 		if key.Matches(msg, m.keys.ForceQuit) {
@@ -77,6 +80,10 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m.openCopy()
 	case key.Matches(msg, m.keys.Open):
 		return m.copyConsoleURL()
+	case key.Matches(msg, m.keys.Follow):
+		return m.openFollow()
+	case key.Matches(msg, m.keys.JumpBack):
+		return m.jumpBack()
 	case key.Matches(msg, m.keys.View):
 		if m.focus != PaneNav {
 			return m, nil
@@ -210,6 +217,32 @@ func (m Model) handleCopyKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case key.Matches(msg, m.keys.Down):
 		m.copyMenu.Move(1)
+		return m, nil
+	}
+	return m, nil
+}
+
+func (m Model) handleFollowKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	switch {
+	case key.Matches(msg, m.keys.ForceQuit):
+		cmd := m.quit()
+		return m, cmd
+	case key.Matches(msg, m.keys.Back), key.Matches(msg, m.keys.Quit), key.Matches(msg, m.keys.Follow):
+		m.showFollow = false
+		return m, nil
+	case key.Matches(msg, m.keys.Select):
+		return m.confirmFollow()
+	case key.Matches(msg, m.keys.Top):
+		m.followMenu.GoTop()
+		return m, nil
+	case key.Matches(msg, m.keys.Bottom):
+		m.followMenu.GoBottom()
+		return m, nil
+	case key.Matches(msg, m.keys.Up):
+		m.followMenu.Move(-1)
+		return m, nil
+	case key.Matches(msg, m.keys.Down):
+		m.followMenu.Move(1)
 		return m, nil
 	}
 	return m, nil
