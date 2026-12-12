@@ -411,6 +411,9 @@ func subtitle(r model.Resource) string {
 	case r.IsPrincipal():
 		return "Principal · " + scopeName(r.ScopeID)
 	case r.IsInheritedGroup():
+		if r.Service == model.ServiceOrgPolicy {
+			return "Inherited organization policies · " + scopeName(r.ScopeID)
+		}
 		return "Inherited role bindings · " + scopeName(r.ScopeID)
 	case r.IsSeverityGroup():
 		return "Vulnerabilities by severity"

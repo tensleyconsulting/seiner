@@ -75,6 +75,9 @@ func Providers() []model.ResourceProvider {
 			// children; the live adapter reads every role through roles.
 			out = append(out, iam.NewRolePermissions(iam.NewRoles(roles{})))
 			continue
+		case model.ServiceOrgPolicy:
+			out = append(out, orgPolicies{Static: st, values: grouped[model.ServiceOrgPolicyValue]})
+			continue
 		}
 		out = append(out, st)
 	}
@@ -92,6 +95,65 @@ type bindings struct {
 
 func (b bindings) List(ctx context.Context, scopeID string) ([]model.Resource, error) {
 	return b.iam.List(ctx, scopeID)
+}
+
+// orgPolicies is the fixture Organization Policy provider. It lists direct
+// policies on scopeID followed by those inherited from ancestor folders and
+// the organization, matching the live orgpolicy adapter.
+type orgPolicies struct {
+	Static
+	values []model.Resource
+}
+
+func (o orgPolicies) List(ctx context.Context, scopeID string) ([]model.Resource, error) {
+	own, err := o.Static.List(ctx, scopeID)
+	if err != nil || model.ScopeKind(scopeID) == "" || model.ScopeKind(scopeID) == model.KindOrg {
+		return own, err
+	}
+	direct := make(map[string]model.Resource, len(own))
+	for _, r := range own {
+		direct[r.Name] = r
+	}
+	ancestors, _ := iam.Ancestors(ctx, policies{}, scopeID)
+	out := append([]model.Resource(nil), own...)
+	for _, a := range ancestors {
+		ap, err := o.Static.List(ctx, a.Name)
+		if err != nil {
+			continue
+		}
+		for _, r := range ap {
+			override := ""
+			if ownPol, ok := direct[r.Name]; ok {
+				if ownPol.Metadata["inheritFromParent"] == "on" {
+					override = "merged with parent"
+				} else {
+					override = "overridden on this scope"
+				}
+			}
+			out = append(out, model.InheritedOrgPolicy(scopeID, a, r, override))
+		}
+	}
+	return out, nil
+}
+
+func (o orgPolicies) ListRelated(ctx context.Context, parent model.Resource, facetID string) ([]model.Resource, bool, error) {
+	if parent.Service != model.ServiceOrgPolicy || facetID != model.FacetPolicyValues {
+		return nil, false, nil
+	}
+	from := parent.Metadata[model.MetaInheritedFrom]
+	if from == "" {
+		return o.Static.ListRelated(ctx, parent, facetID)
+	}
+	sourceID := from + "/policies/" + parent.Name
+	kids := model.Children(o.values, sourceID, facetID)
+	out := make([]model.Resource, 0, len(kids))
+	for _, k := range kids {
+		k.ID = parent.ID + strings.TrimPrefix(k.ID, sourceID)
+		k.ParentID = parent.ID
+		k.ScopeID = parent.ScopeID
+		out = append(out, k)
+	}
+	return out, false, nil
 }
 
 // policies is the fixture iam.API: each CRM node's policy is its binding

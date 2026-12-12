@@ -633,16 +633,17 @@ last, together (`HierarchyNode.ChildrenFoldersLast`), so a project never
 sits between two folders. The `IAM` node
 comes first under every org, folder, and project, ahead of the other
 products and Enabled Services (`ServiceSpec.First`, split out by
-`model.SplitFirst`). `Organization
-Policies` is also `First` and follows IAM (First products keep table
-order). It lists only the policies set directly on that node
-(`orgpolicy.Provider` calls the node's own `policies.list`), so the row
-appears only on nodes that set a policy; inherited and effective policies
-are not shown yet. A policy with allowed or denied values (a list
-constraint) expands inline to one `Policy Value` row per value, badged
-`ALLOW` or `DENY`, with the rule's condition and number when there are
-several; the details pane clips long lists, the rows do not. Org Policy
-has no cheaper read, so the expansion lists the node's policies again.
+`model.SplitFirst`). `Organization Policies` is also `First` and follows IAM (First products keep
+table order). On a folder or project, `orgpolicy.Provider` lists the policies
+set directly on that node first, then walks its ancestors through Resource
+Manager (reusing `iam.Ancestors`) and lists inherited policies under one
+collapsed `From …` node per ancestor, nearest first (`model.SplitInherited`),
+marking policies overridden or merged on the current scope. A policy with
+allowed or denied values (a list constraint), direct or inherited, expands
+inline to one `Policy Value` row per value, badged `ALLOW` or `DENY`, with the
+rule's condition and number when there are several; the details pane clips long
+lists, the rows do not. Org Policy has no cheaper read, so the expansion lists
+the policy's source scope again.
 `Logging` (Log Sinks on every CRM node, Log Buckets and Log-based Metrics
 on projects) is an ordinary product, so on an org or folder it lists after the
 First products and before the child scopes.

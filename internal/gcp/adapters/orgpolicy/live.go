@@ -10,6 +10,7 @@ import (
 	"google.golang.org/api/option"
 	op "google.golang.org/api/orgpolicy/v2"
 
+	"github.com/tensleyconsulting/seiner/internal/gcp/adapters/iam"
 	"github.com/tensleyconsulting/seiner/internal/gcp/lazy"
 	"github.com/tensleyconsulting/seiner/internal/model"
 )
@@ -18,12 +19,12 @@ type liveAPI struct{ svc *op.Service }
 
 // NewLazy defers client construction to the first call, so a slow or failing
 // constructor cannot block startup; the failure surfaces as this service's
-// ProviderError instead.
-func NewLazy(opts ...option.ClientOption) Provider {
+// ProviderError instead. rm walks ancestor scopes for inherited policies.
+func NewLazy(rm iam.API, opts ...option.ClientOption) Provider {
 	l := lazy.New(func(ctx context.Context) (*op.Service, error) {
 		return op.NewService(ctx, opts...)
 	})
-	return New(lazyAPI{l: l})
+	return NewWithAncestors(lazyAPI{l: l}, rm)
 }
 
 type lazyAPI struct{ l *lazy.Value[*op.Service] }

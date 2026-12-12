@@ -23,7 +23,7 @@ func TestListPoliciesUsesTheScopesCollection(t *testing.T) {
 		_, _ = w.Write([]byte(`{"policies":[{"name":"x/policies/compute.requireOsLogin","spec":{"rules":[{"enforce":true}]}}]}`))
 	}))
 	defer srv.Close()
-	p := NewLazy(option.WithEndpoint(srv.URL), option.WithoutAuthentication(), option.WithHTTPClient(srv.Client()))
+	p := NewLazy(nil, option.WithEndpoint(srv.URL), option.WithoutAuthentication(), option.WithHTTPClient(srv.Client()))
 	for _, scope := range []string{"organizations/1", "folders/2", "projects/p"} {
 		got, err := p.List(context.Background(), scope)
 		if err != nil {

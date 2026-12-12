@@ -3,20 +3,32 @@ package orgpolicy
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"net/url"
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 
+	"github.com/tensleyconsulting/seiner/internal/gcp/adapters/iam"
 	"github.com/tensleyconsulting/seiner/internal/model"
 )
 
-// Provider implements model.ResourceProvider for organization policies. It
-// lists only the policies set directly on a node; what a node inherits from
-// its ancestors is not shown.
-type Provider struct{ api API }
+// Provider implements model.ResourceProvider for organization policies.
+// When ancestors is non-nil, List also lists policies inherited from the
+// scope's folders and organization, nearest ancestor first.
+type Provider struct {
+	api       API
+	ancestors iam.API
+}
 
 func New(api API) Provider { return Provider{api: api} }
+
+// NewWithAncestors constructs a Provider that walks ancestors through rm to
+// include inherited organization policies on folders and projects.
+func NewWithAncestors(api API, rm iam.API) Provider {
+	return Provider{api: api, ancestors: rm}
+}
 
 func (p Provider) Service() model.ServiceType { return model.ServiceOrgPolicy }
 
@@ -43,8 +55,59 @@ func (p Provider) List(ctx context.Context, scopeID string) ([]model.Resource, e
 		return nil, err
 	}
 	out := make([]model.Resource, 0, len(pols))
+	direct := make(map[string]Policy, len(pols))
 	for _, pol := range pols {
+		direct[pol.Constraint] = pol
 		out = append(out, policyResource(scopeID, pol))
+	}
+	inherited, err := p.inherited(ctx, scopeID, direct)
+	if err != nil {
+		return nil, err
+	}
+	return append(out, inherited...), nil
+}
+
+// inherited lists the organization policies scopeID inherits from its
+// folders and organization, nearest ancestor first. An ancestor whose
+// lookup or policy list fails is logged and skipped; only ctx ending fails
+// the call.
+func (p Provider) inherited(ctx context.Context, scopeID string, direct map[string]Policy) ([]model.Resource, error) {
+	if p.ancestors == nil || model.ScopeKind(scopeID) == model.KindOrg {
+		return nil, nil
+	}
+	ancestors, err := iam.Ancestors(ctx, p.ancestors, scopeID)
+	if err != nil {
+		slog.Warn("orgpolicy: ancestry incomplete; inherited policies may be missing", "scope", scopeID, "found", len(ancestors), "err", err)
+	}
+	byAncestor := make([][]Policy, len(ancestors))
+	var wg sync.WaitGroup
+	for i, a := range ancestors {
+		wg.Go(func() {
+			pols, err := p.api.ListPolicies(ctx, a.Name)
+			if err != nil {
+				slog.Warn("orgpolicy: ancestor policies unavailable", "scope", scopeID, "ancestor", a.Name, "err", err)
+				return
+			}
+			byAncestor[i] = pols
+		})
+	}
+	wg.Wait()
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	var out []model.Resource
+	for i, a := range ancestors {
+		for _, pol := range byAncestor[i] {
+			override := ""
+			if own, ok := direct[pol.Constraint]; ok {
+				if own.InheritFromParent {
+					override = "merged with parent"
+				} else {
+					override = "overridden on this scope"
+				}
+			}
+			out = append(out, model.InheritedOrgPolicy(scopeID, a, policyResource(a.Name, pol), override))
+		}
 	}
 	return out, nil
 }
@@ -65,7 +128,11 @@ func (p Provider) ListRelated(ctx context.Context, parent model.Resource, facetI
 	if p.api == nil {
 		return nil, false, errors.New("orgpolicy: no API")
 	}
-	pols, err := p.api.ListPolicies(ctx, parent.ScopeID)
+	sourceScope := parent.ScopeID
+	if from := parent.Metadata[model.MetaInheritedFrom]; from != "" {
+		sourceScope = from
+	}
+	pols, err := p.api.ListPolicies(ctx, sourceScope)
 	if err != nil {
 		return nil, false, err
 	}

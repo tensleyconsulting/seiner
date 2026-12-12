@@ -338,11 +338,35 @@ func (m *Model) collectionRows(parent model.Resource, g model.ServiceGroup, dept
 	if g.Service == model.ServiceIAMBinding {
 		return append(out, m.bindingRows(coll, g.Items, depth+1, byPrincipal, childAuto)...)
 	}
+	if g.Service == model.ServiceOrgPolicy {
+		return append(out, m.orgPolicyRows(coll, g.Items, depth+1, childAuto)...)
+	}
 	if model.Bucketed(g.Service) {
 		return append(out, m.bucketRows(model.Buckets(coll, "", g.Items), depth+1, childAuto)...)
 	}
 	for _, res := range g.Items {
 		out = append(out, m.outlineRows(res, depth+1, childAuto)...)
+	}
+	return out
+}
+
+// orgPolicyRows lists organization policies set directly on parent's scope,
+// then one collapsed node per ancestor holding the policies inherited from
+// it, nearest first.
+func (m *Model) orgPolicyRows(parent model.Resource, policies []model.Resource, depth int, auto bool) []resources.Row {
+	own, inherited := model.SplitInherited(parent, policies)
+	var out []resources.Row
+	for _, p := range own {
+		out = append(out, m.outlineRows(p, depth, auto)...)
+	}
+	for _, g := range inherited {
+		open := m.isOpen(nodeKey(g.Node), auto)
+		out = append(out, resources.Row{Kind: resources.RowResource, Resource: g.Node, Depth: depth, Expanded: open, Expandable: true})
+		if open {
+			for _, p := range withoutOrigin(g.Bindings) {
+				out = append(out, m.outlineRows(p, depth+1, auto)...)
+			}
+		}
 	}
 	return out
 }

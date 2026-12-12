@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/tensleyconsulting/seiner/internal/gcp/adapters/iam"
 	"github.com/tensleyconsulting/seiner/internal/model"
 )
 
@@ -264,5 +265,67 @@ func TestErrorsPropagate(t *testing.T) {
 	parent := model.Resource{ID: "folders/2/policies/gcp.resourceLocations", Name: "gcp.resourceLocations", Service: model.ServiceOrgPolicy, ScopeID: "folders/2"}
 	if _, _, err := New(fakeAPI{err: boom}).ListRelated(context.Background(), parent, model.FacetPolicyValues); !errors.Is(err, boom) {
 		t.Fatalf("ListRelated err = %v", err)
+	}
+}
+
+type fakeRM struct {
+	nodes map[string]iam.Node
+}
+
+func (f fakeRM) GetPolicy(context.Context, string) (iam.Policy, error) { return iam.Policy{}, nil }
+
+func (f fakeRM) GetNode(_ context.Context, name string) (iam.Node, error) {
+	n, ok := f.nodes[name]
+	if !ok {
+		return iam.Node{}, errors.New("not found")
+	}
+	return n, nil
+}
+
+func TestInheritedPoliciesAndValues(t *testing.T) {
+	t.Parallel()
+	api := sample()
+	api.policies["projects/p"] = append(api.policies["projects/p"],
+		Policy{Constraint: "compute.vmExternalIpAccess", Rules: []Rule{{AllowAll: true}}},
+		Policy{Constraint: "gcp.resourceLocations", InheritFromParent: true, Rules: []Rule{{Allowed: []string{"in:asia-locations"}}}},
+	)
+	rm := fakeRM{nodes: map[string]iam.Node{
+		"projects/p":      {DisplayName: "p", Parent: "folders/2"},
+		"folders/2":       {DisplayName: "prod", Parent: "organizations/1"},
+		"organizations/1": {DisplayName: "acme"},
+	}}
+	p := NewWithAncestors(api, rm)
+	got, err := p.List(context.Background(), "projects/p")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 3 direct on projects/p + 1 from folders/2 + 2 from organizations/1 = 6.
+	if len(got) != 6 {
+		t.Fatalf("len=%d want 6: %+v", len(got), got)
+	}
+	// Inherited folder policy should come before org policies and note merge.
+	var folderLoc, orgExtIP model.Resource
+	for _, r := range got {
+		if r.Metadata[model.MetaInheritedFrom] == "folders/2" && r.Name == "gcp.resourceLocations" {
+			folderLoc = r
+		}
+		if r.Metadata[model.MetaInheritedFrom] == "organizations/1" && r.Name == "compute.vmExternalIpAccess" {
+			orgExtIP = r
+		}
+	}
+	if folderLoc.ID == "" || folderLoc.Origin != model.ServiceFolder || folderLoc.Metadata["override"] != "merged with parent" {
+		t.Fatalf("folder inherited policy = %+v", folderLoc)
+	}
+	if orgExtIP.ID == "" || orgExtIP.Origin != model.ServiceOrganization || orgExtIP.Metadata["override"] != "overridden on this scope" {
+		t.Fatalf("org inherited policy = %+v", orgExtIP)
+	}
+
+	// Expanding values on the inherited folder list policy reads from folders/2.
+	vals, _, err := p.ListRelated(context.Background(), folderLoc, model.FacetPolicyValues)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(vals) != 2 || vals[0].ScopeID != "projects/p" || !strings.HasPrefix(vals[0].ID, folderLoc.ID+"/rules/") {
+		t.Fatalf("inherited policy values = %+v", vals)
 	}
 }
