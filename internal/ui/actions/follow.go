@@ -44,17 +44,24 @@ func (m *FollowModel) Move(delta int) {
 func (m *FollowModel) GoTop()    { m.cursor = 0 }
 func (m *FollowModel) GoBottom() { m.cursor = max(0, len(m.refs)-1) }
 
-// View renders a centered overlay listing jumpable references.
+// View renders a centered overlay listing outbound and inbound references.
 func (m FollowModel) View(width, height int) string {
 	innerW := min(68, max(36, width-8))
+	contentW := max(16, innerW-6) // box border (2) + padding (4)
+
+	outboundCount := 0
+	inboundCount := 0
 	fieldW := 0
 	for _, ref := range m.refs {
-		fieldW = max(fieldW, lipgloss.Width(ref.Field))
+		if ref.Inbound {
+			inboundCount++
+		} else {
+			outboundCount++
+			fieldW = max(fieldW, lipgloss.Width(ref.Field))
+		}
 	}
-	fieldW = min(fieldW, max(8, innerW/3))
-	// Box width includes border (2) and padding (4); row has cursor (2),
-	// field label, and "  → " (4).
-	targetW := max(8, innerW-6-2-fieldW-4)
+	fieldW = min(fieldW, max(8, contentW/3))
+	outTargetW := max(8, contentW-2-fieldW-4)
 
 	var b strings.Builder
 	b.WriteString(styles.TitleStyle().Render("Follow reference"))
@@ -64,22 +71,45 @@ func (m FollowModel) View(width, height int) string {
 	b.WriteString("\n\n")
 
 	// Show a sliding window when there are more references than fit vertically.
-	maxRows := max(3, height-10)
+	maxRows := max(3, height-12)
 	start := 0
 	if len(m.refs) > maxRows {
 		start = min(max(0, m.cursor-maxRows/2), len(m.refs)-maxRows)
 	}
 	end := min(len(m.refs), start+maxRows)
 
+	shownUsedByHeader := false
 	for i := start; i < end; i++ {
 		ref := m.refs[i]
-		label := text.Truncate(ref.Field, fieldW)
-		pad := strings.Repeat(" ", max(0, fieldW-lipgloss.Width(label)))
-		target := ref.Name
-		if ref.Service != "" {
-			target += " (" + ref.Service.Label() + ")"
+		if ref.Inbound && !shownUsedByHeader {
+			shownUsedByHeader = true
+			if i > start && outboundCount > 0 {
+				b.WriteString("\n")
+			}
+			label := fmt.Sprintf("Used by (%d)", inboundCount)
+			rule := strings.Repeat("─", max(0, contentW-lipgloss.Width(label)-1))
+			b.WriteString(styles.MutedStyle().Render(label + " " + rule))
+			b.WriteString("\n")
 		}
-		line := fmt.Sprintf("%s%s  → %s", label, pad, text.Truncate(target, targetW))
+
+		var line string
+		if ref.Inbound {
+			target := ref.Name
+			if ref.Service != "" {
+				target += " (" + ref.Service.Label() + ")"
+			}
+			suffix := "  ← " + ref.Field
+			avail := max(8, contentW-2-lipgloss.Width(suffix))
+			line = text.Truncate(target, avail) + suffix
+		} else {
+			label := text.Truncate(ref.Field, fieldW)
+			pad := strings.Repeat(" ", max(0, fieldW-lipgloss.Width(label)))
+			target := ref.Name
+			if ref.Service != "" {
+				target += " (" + ref.Service.Label() + ")"
+			}
+			line = fmt.Sprintf("%s%s  → %s", label, pad, text.Truncate(target, outTargetW))
+		}
 		cursor := "  "
 		if i == m.cursor {
 			cursor = styles.Cursor().Render("> ")

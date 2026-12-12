@@ -66,3 +66,33 @@ func TestRefsDeduplicatesAndParsesDestinations(t *testing.T) {
 		t.Fatalf("unexpected ref: %+v", got[0])
 	}
 }
+
+func TestUsedByFindsDirectAndParentReferences(t *testing.T) {
+	t.Parallel()
+	vpc := Resource{ID: "projects/demo/global/networks/default", Name: "default", Service: ServiceVPC, ScopeID: "projects/demo"}
+	ring := Resource{ID: "projects/demo/locations/us-central1/keyRings/app-keys", Name: "app-keys", Service: ServiceKMS, ScopeID: "projects/demo"}
+	key := Resource{ID: "projects/demo/locations/us-central1/keyRings/app-keys/cryptoKeys/secrets", Name: "secrets", Service: ServiceKMSKey, ScopeID: "projects/demo"}
+
+	vm := Resource{
+		ID: "projects/demo/zones/us-central1-a/instances/web-1", Name: "web-1", Service: ServiceComputeEngine, ScopeID: "projects/demo",
+		Fields: []Field{{Key: "network", Value: "default"}},
+	}
+	secret := Resource{
+		ID: "projects/demo/secrets/stripe-api-key", Name: "stripe-api-key", Service: ServiceSecretManager, ScopeID: "projects/demo",
+		Fields: []Field{{Key: "kmsKey", Value: key.ID}},
+	}
+	pool := []Resource{vpc, ring, key, vm, secret}
+
+	gotVPC := UsedBy(vpc, pool)
+	if len(gotVPC) != 1 || !gotVPC[0].Inbound || gotVPC[0].Target != vm.ID || gotVPC[0].Field != "network" {
+		t.Fatalf("UsedBy(vpc) = %+v", gotVPC)
+	}
+	gotKey := UsedBy(key, pool)
+	if len(gotKey) != 1 || !gotKey[0].Inbound || gotKey[0].Target != secret.ID || gotKey[0].Field != "kmsKey" {
+		t.Fatalf("UsedBy(key) = %+v", gotKey)
+	}
+	gotRing := UsedBy(ring, pool)
+	if len(gotRing) != 1 || gotRing[0].Target != secret.ID {
+		t.Fatalf("UsedBy(ring) = %+v, want secret using key inside ring", gotRing)
+	}
+}

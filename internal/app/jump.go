@@ -29,7 +29,7 @@ func (m Model) openFollow() (Model, tea.Cmd) {
 		m.status.SetFlash("select a resource")
 		return m, nil
 	}
-	refs := model.Refs(r)
+	refs := m.refsFor(r)
 	if len(refs) == 0 {
 		m.status.SetFlash("no references to follow")
 		return m, nil
@@ -37,6 +37,34 @@ func (m Model) openFollow() (Model, tea.Cmd) {
 	m.followMenu = actions.NewFollow(refs, m.keys)
 	m.showFollow = true
 	return m, nil
+}
+
+// refsFor returns outbound references from r followed by inbound ("Used by")
+// references from any loaded resource across scopes and facets.
+func (m Model) refsFor(r model.Resource) []model.Ref {
+	out := model.Refs(r)
+	in := model.UsedBy(r, m.allLoadedResources())
+	if len(in) == 0 {
+		return out
+	}
+	return append(out, in...)
+}
+
+func (m Model) allLoadedResources() []model.Resource {
+	var pool []model.Resource
+	seen := map[string]bool{}
+	for _, bySvc := range m.outline.cache {
+		for _, list := range bySvc {
+			for _, r := range list {
+				if r.ID == "" || seen[r.ID] {
+					continue
+				}
+				seen[r.ID] = true
+				pool = append(pool, r)
+			}
+		}
+	}
+	return pool
 }
 
 func (m Model) confirmFollow() (Model, tea.Cmd) {

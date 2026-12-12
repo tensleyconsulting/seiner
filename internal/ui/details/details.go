@@ -31,6 +31,7 @@ type Model struct {
 	facetCursor int
 	problems    []model.ProviderError
 	denials     []model.Denial
+	hasRefs     bool
 	// scroll is the first visible line of body.
 	scroll int
 	// body holds the rendered scrollable lines below the pinned header
@@ -82,6 +83,10 @@ func (m *Model) SetDenials(d []model.Denial) {
 	m.denials = d
 	m.rebuildBody()
 }
+
+// SetHasRefs records whether the selected resource has outbound or inbound
+// references to follow, so the action bar shows the follow hint.
+func (m *Model) SetHasRefs(v bool) { m.hasRefs = v }
 
 // Restyle renders the cached body again after the theme changed
 // (styles.SetDark), since the kept lines carry the old colors.
@@ -257,7 +262,7 @@ func (m Model) renderFooter(r model.Resource, innerW int) string {
 	foot.WriteString(styles.MutedStyle().Render(strings.Repeat("─", innerW)))
 	foot.WriteString("\n")
 	actions := []key.Binding{m.keys.Open, m.keys.Copy}
-	if len(model.Refs(r)) > 0 {
+	if m.hasRefs || len(model.Refs(r)) > 0 {
 		actions = append(actions, m.keys.Follow)
 	}
 	if len(r.Facets) > 0 {

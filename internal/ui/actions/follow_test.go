@@ -40,3 +40,18 @@ func TestFollowModelSelectionAndView(t *testing.T) {
 		}
 	}
 }
+
+func TestFollowModelRendersUsedBySection(t *testing.T) {
+	t.Parallel()
+	refs := []model.Ref{
+		{Field: "network", Target: "projects/p/global/networks/default", ScopeID: "projects/p", Service: model.ServiceVPC, Name: "default"},
+		{Field: "kmsKey", Target: "projects/p/secrets/api-key", ScopeID: "projects/p", Service: model.ServiceSecretManager, Name: "api-key", Inbound: true},
+	}
+	m := NewFollow(refs, keys.Default())
+	view := ansi.Strip(m.View(80, 24))
+	for _, want := range []string{"network", "→ default", "Used by (1)", "api-key (Secret Manager)", "← kmsKey"} {
+		if !strings.Contains(view, want) {
+			t.Errorf("view missing %q:\n%s", want, view)
+		}
+	}
+}

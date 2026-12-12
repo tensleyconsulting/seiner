@@ -25,6 +25,7 @@ func (m *Model) syncDetails() {
 		m.details.SetResource(nil)
 		m.details.SetProblems(nil)
 		m.details.SetDenials(nil)
+		m.details.SetHasRefs(false)
 		return
 	}
 	cp := row.Resource
@@ -49,6 +50,7 @@ func (m *Model) syncDetails() {
 	m.details.SetResource(&cp)
 	m.details.SetProblems(m.problems(row))
 	m.details.SetDenials(m.denials(row))
+	m.details.SetHasRefs(len(m.refsFor(cp)) > 0)
 }
 
 // denials are the services skipped for missing permissions that the

@@ -99,3 +99,49 @@ func TestFollowReferenceOpensGoogleServiceAccount(t *testing.T) {
 		t.Fatalf("jumped to %+v, want default compute service account", row)
 	}
 }
+
+func TestFollowUsedByFromVPCAndKMSKeyRing(t *testing.T) {
+	t.Parallel()
+	m := sized(newTestModel())
+	// Open VPC Networks -> VPC Networks -> default.
+	m = expandNamed(m, "VPC Networks")
+	m = press(m, keyText("j"))
+	m = press(m, tea.KeyPressMsg{Code: tea.KeyEnter})
+	m = jumpTo(m, "default")
+
+	// default VPC has no outbound refs, but Used by should still show f follow ref in Details.
+	if !strings.Contains(ansi.Strip(m.details.View()), "follow ref") {
+		t.Fatalf("expected follow ref hint on default VPC:\n%s", ansi.Strip(m.details.View()))
+	}
+
+	m = press(m, keyText("f"))
+	if !m.showFollow {
+		t.Fatal("f should open Used by overlay on default VPC")
+	}
+	view := ansi.Strip(m.followMenu.View(90, 28))
+	if !strings.Contains(view, "Used by (") || !strings.Contains(view, "postgres-prod") {
+		t.Fatalf("expected Used by with postgres-prod on default VPC:\n%s", view)
+	}
+
+	// Scroll down to web-1 and jump to it.
+	for range 30 {
+		ref, ok := m.followMenu.Selected()
+		if ok && ref.Name == "web-1" {
+			break
+		}
+		m = press(m, keyText("j"))
+	}
+	next, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	m = drain(next.(Model), cmd)
+	row, ok := m.nav.SelectedRow()
+	if !ok || row.Resource.Name != "web-1" {
+		t.Fatalf("jumped to %+v, want web-1", row)
+	}
+
+	// Jump back returns to default VPC.
+	m = press(m, keyText("b"))
+	row, ok = m.nav.SelectedRow()
+	if !ok || row.Resource.Service != model.ServiceVPC || row.Resource.Name != "default" {
+		t.Fatalf("jump back landed on %+v, want default VPC", row)
+	}
+}

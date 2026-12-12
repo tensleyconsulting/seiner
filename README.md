@@ -218,7 +218,7 @@ hold it.
 | `r` | Refresh |
 | `c` | Copy name / ID / JSON (and resource-specific extras) |
 | `o` | Copy Cloud Console URL |
-| `f` | Follow a referenced GCP resource (VPC, KMS key, service account, etc.) |
+| `f` | Follow a referenced GCP resource or jump to loaded resources that use it (`Used by`) |
 | `b` | Jump back to the previous resource |
 | `d` | Details |
 | `m` | Show / hide messages pane |

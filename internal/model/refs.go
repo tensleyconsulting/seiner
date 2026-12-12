@@ -1,6 +1,7 @@
 package model
 
 import (
+	"slices"
 	"strings"
 )
 
@@ -17,6 +18,9 @@ type Ref struct {
 	Service ServiceType
 	// Name is the short display name of Target.
 	Name string
+	// Inbound is true for reverse ("Used by") references where Target
+	// references the selected resource.
+	Inbound bool
 }
 
 // Refs extracts deduplicated, ordered resource references from r's fields
@@ -55,6 +59,60 @@ func Refs(r Resource) []Ref {
 		}
 	}
 	return out
+}
+
+// UsedBy returns inbound references from resources in pool that point to
+// target. Results are deduplicated by referencing resource ID and sorted by
+// name.
+func UsedBy(target Resource, pool []Resource) []Ref {
+	if target.ID == "" || target.IsSynthetic() {
+		return nil
+	}
+	var out []Ref
+	seen := map[string]bool{}
+	for _, r := range pool {
+		if r.ID == "" || r.ID == target.ID || r.IsSynthetic() || seen[r.ID] {
+			continue
+		}
+		for _, ref := range Refs(r) {
+			if refMatchesTarget(ref, target) {
+				seen[r.ID] = true
+				out = append(out, Ref{
+					Field:   ref.Field,
+					Target:  r.ID,
+					ScopeID: r.ScopeID,
+					Service: r.Service,
+					Name:    r.Name,
+					Inbound: true,
+				})
+				break
+			}
+		}
+	}
+	slices.SortStableFunc(out, func(a, b Ref) int {
+		if c := strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)); c != 0 {
+			return c
+		}
+		return strings.Compare(a.Target, b.Target)
+	})
+	return out
+}
+
+func refMatchesTarget(ref Ref, target Resource) bool {
+	if ref.Target == target.ID {
+		return true
+	}
+	// A reference to a child resource (e.g. a KMS key inside a key ring)
+	// also counts as using its non-scope parent resource.
+	if !target.IsScope() && strings.HasPrefix(ref.Target, target.ID+"/") {
+		return true
+	}
+	if ref.Service != "" && ref.Service == target.Service && ref.Name != "" && strings.EqualFold(ref.Name, target.Name) {
+		if ref.ScopeID == "" || target.ScopeID == "" || ref.ScopeID == target.ScopeID {
+			return true
+		}
+	}
+	return false
 }
 
 func refsFromField(r Resource, key, val string) []Ref {
