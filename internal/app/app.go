@@ -54,16 +54,16 @@ func (p Pane) String() string {
 
 // Model is the top-level Bubble Tea model.
 type Model struct {
-	cfg      config.Config
-	width    int
-	height   int
+	cfg        config.Config
+	width      int
+	height     int
 	focus      Pane
 	showHelp   bool
 	showCopy   bool
 	showFollow bool
 	keys       keys.Map
-	caps     terminal.Capabilities
-	icons    icons.Renderer
+	caps       terminal.Capabilities
+	icons      icons.Renderer
 
 	src model.Catalog
 	// iconsUploaded is set once the first Kitty upload ran. resendGen
@@ -91,20 +91,20 @@ type Model struct {
 	// each is one message rather than one per scope.
 	quotaAPIs map[string]bool
 
-	header   header.Model
-	nav      navigation.Model
-	details  details.Model
-	search   search.Model
-	status   status.Model
+	header      header.Model
+	nav         navigation.Model
+	details     details.Model
+	search      search.Model
+	status      status.Model
 	copyMenu    actions.CopyModel
 	copyRes     model.Resource
 	followMenu  actions.FollowModel
 	jumpStack   []jumpEntry
 	pendingJump *pendingJump
-	identity model.Identity
-	outline  outlineState
-	messages messages.Model
-	split    int
+	identity    model.Identity
+	outline     outlineState
+	messages    messages.Model
+	split       int
 	// msgH is the messages pane height the user dragged to; 0 is the
 	// default.
 	msgH int

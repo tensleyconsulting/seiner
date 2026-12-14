@@ -4,28 +4,28 @@ import "charm.land/bubbles/v2/key"
 
 // Map is the centralized key binding set.
 type Map struct {
-	Up       key.Binding
-	Down     key.Binding
-	Left     key.Binding
-	Right    key.Binding
+	Up        key.Binding
+	Down      key.Binding
+	Left      key.Binding
+	Right     key.Binding
 	Top       key.Binding
 	Bottom    key.Binding
 	PageUp    key.Binding
 	PageDown  key.Binding
 	NextFacet key.Binding
-	Select   key.Binding
-	Back     key.Binding
-	Search   key.Binding
-	Refresh  key.Binding
+	Select    key.Binding
+	Back      key.Binding
+	Search    key.Binding
+	Refresh   key.Binding
 	Copy      key.Binding
 	Open      key.Binding
 	Follow    key.Binding
 	JumpBack  key.Binding
-	Details  key.Binding
-	Messages key.Binding
-	View     key.Binding
-	Help     key.Binding
-	Quit     key.Binding
+	Details   key.Binding
+	Messages  key.Binding
+	View      key.Binding
+	Help      key.Binding
+	Quit      key.Binding
 	// ForceQuit quits from anywhere, even while typing a search or with an
 	// overlay open, where Quit is text or closes the overlay.
 	ForceQuit key.Binding
