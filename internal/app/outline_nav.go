@@ -19,12 +19,12 @@ func (m Model) openInlineRow(row resources.Row, f model.Facet) (Model, tea.Cmd) 
 			m.flashResult(m.outline.errs[load], emptyFlash(f))
 			return m, nil
 		}
-		m.outline.showKids[open] = true
+		m.setOpen(open, true)
 		m.rebuildOutline()
 		return m, nil
 	}
 	if row.Via != "" {
-		m.outline.showKids[open] = true
+		m.setOpen(open, true)
 	}
 	if m.outline.loading(load) {
 		m.rebuildOutline()
@@ -65,13 +65,13 @@ func (m Model) toggleOutline() (Model, tea.Cmd) {
 			m.flashResult(m.outline.errs[key], emptyFlash(row.Facet))
 			return m, nil
 		}
-		if m.outline.showKids[key] {
-			m.outline.showKids[key] = false
+		if row.Expanded {
+			m.setOpen(key, false)
 			m.rebuildOutline()
 			return m, nil
 		}
 		if m.outline.loaded(key) {
-			m.outline.showKids[key] = true
+			m.setOpen(key, true)
 			cmd := m.prefetchOptionalOnly(m.outline.items(key))
 			m.rebuildOutline()
 			return m, cmd
@@ -87,12 +87,12 @@ func (m Model) toggleOutline() (Model, tea.Cmd) {
 			if row.Pinned {
 				return m, nil
 			}
-			if m.outline.showKids[key] {
-				m.outline.showKids[key] = false
+			if row.Expanded {
+				m.setOpen(key, false)
 				m.rebuildOutline()
 				return m, nil
 			}
-			m.outline.showKids[key] = true
+			m.setOpen(key, true)
 			if m.outline.loaded(key) {
 				m.rebuildOutline()
 				return m, nil
@@ -103,8 +103,8 @@ func (m Model) toggleOutline() (Model, tea.Cmd) {
 			return m, cmd
 		}
 		if r.IsCollection() || r.IsProductGroup() || r.IsPrefix() || r.IsBucket() {
-			opening := !m.outline.showKids[key]
-			m.outline.showKids[key] = opening
+			opening := !row.Expanded
+			m.setOpen(key, opening)
 			var cmd tea.Cmd
 			if opening && r.IsCollection() {
 				cmd = m.prefetchOptionalOnly(m.collectionItems(r))
@@ -121,24 +121,24 @@ func (m Model) toggleOutline() (Model, tea.Cmd) {
 		}
 		if r.IsPermissionGroup() {
 			key := openKey(row)
-			m.outline.showKids[key] = !m.outline.showKids[key]
+			m.setOpen(key, !row.Expanded)
 			m.rebuildOutline()
 			return m, nil
 		}
 		if (r.IsBinding() || r.IsPrincipal() || r.IsInheritedGroup() || r.IsSeverityGroup() || r.Service == model.ServiceURLList) && row.Expandable {
 			open := openKey(row)
-			m.outline.showKids[open] = !m.outline.showKids[open]
+			m.setOpen(open, !row.Expanded)
 			m.rebuildOutline()
 			return m, nil
 		}
 		if r.IsEnabledGroup() {
-			if m.outline.showKids[key] {
-				m.outline.showKids[key] = false
+			if row.Expanded {
+				m.setOpen(key, false)
 				m.rebuildOutline()
 				return m, nil
 			}
 			if m.outline.loaded(key) {
-				m.outline.showKids[key] = true
+				m.setOpen(key, true)
 				m.rebuildOutline()
 				return m, nil
 			}
@@ -148,8 +148,8 @@ func (m Model) toggleOutline() (Model, tea.Cmd) {
 			return m, cmd
 		}
 		if f, ok := r.InlineFacet(); ok {
-			if open := inlineKey(row, f); m.outline.showKids[open] {
-				m.outline.showKids[open] = false
+			if row.Expanded {
+				m.setOpen(inlineKey(row, f), false)
 				m.rebuildOutline()
 				return m, nil
 			}
@@ -163,8 +163,8 @@ func (m Model) toggleOutline() (Model, tea.Cmd) {
 			return m, nil
 		}
 		visible, expandable, _ := m.facetsState(r)
-		if m.outline.showFacets[r.ID] && len(visible) > 0 {
-			m.outline.showFacets[r.ID] = false
+		if row.Expanded && len(visible) > 0 {
+			m.setFacetsOpen(r.ID, false)
 			m.rebuildOutline()
 			return m, nil
 		}
@@ -172,7 +172,7 @@ func (m Model) toggleOutline() (Model, tea.Cmd) {
 			m.status.SetFlash("nothing to show")
 			return m, nil
 		}
-		m.outline.showFacets[r.ID] = true
+		m.setFacetsOpen(r.ID, true)
 		var cmds []tea.Cmd
 		for _, f := range r.Facets {
 			if !f.Optional {
@@ -400,18 +400,23 @@ func (m Model) expandFromDetails() (Model, tea.Cmd) {
 		m.status.SetFlash(emptyFlash(f))
 		return m, nil
 	}
-	m.nav.SelectKey(facetRowKey(r.ID, f.ID))
 	if m.outline.showKids[key] {
 		m.rebuildOutline()
+		m.nav.SelectKey(facetRowKey(r.ID, f.ID))
+		m.syncDetails()
 		return m, nil
 	}
 	if m.outline.loaded(key) {
 		m.outline.showKids[key] = true
 		m.rebuildOutline()
+		m.nav.SelectKey(facetRowKey(r.ID, f.ID))
+		m.syncDetails()
 		return m, nil
 	}
 	m.status.SetFlash("loading " + strings.ToLower(f.Label) + "…")
 	cmd := m.startRelated(r, f, false)
 	m.rebuildOutline()
+	m.nav.SelectKey(facetRowKey(r.ID, f.ID))
+	m.syncDetails()
 	return m, cmd
 }

@@ -54,15 +54,16 @@ func (p Pane) String() string {
 
 // Model is the top-level Bubble Tea model.
 type Model struct {
-	cfg      config.Config
-	width    int
-	height   int
-	focus    Pane
-	showHelp bool
-	showCopy bool
-	keys     keys.Map
-	caps     terminal.Capabilities
-	icons    icons.Renderer
+	cfg        config.Config
+	width      int
+	height     int
+	focus      Pane
+	showHelp   bool
+	showCopy   bool
+	showFollow bool
+	keys       keys.Map
+	caps       terminal.Capabilities
+	icons      icons.Renderer
 
 	src model.Catalog
 	// iconsUploaded is set once the first Kitty upload ran. resendGen
@@ -90,17 +91,20 @@ type Model struct {
 	// each is one message rather than one per scope.
 	quotaAPIs map[string]bool
 
-	header   header.Model
-	nav      navigation.Model
-	details  details.Model
-	search   search.Model
-	status   status.Model
-	copyMenu actions.CopyModel
-	copyRes  model.Resource
-	identity model.Identity
-	outline  outlineState
-	messages messages.Model
-	split    int
+	header      header.Model
+	nav         navigation.Model
+	details     details.Model
+	search      search.Model
+	status      status.Model
+	copyMenu    actions.CopyModel
+	copyRes     model.Resource
+	followMenu  actions.FollowModel
+	jumpStack   []jumpEntry
+	pendingJump *pendingJump
+	identity    model.Identity
+	outline     outlineState
+	messages    messages.Model
+	split       int
 	// msgH is the messages pane height the user dragged to; 0 is the
 	// default.
 	msgH int
@@ -312,6 +316,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		dark := msg.IsDark()
 		slog.Info("terminal background", "color", fmt.Sprint(msg.Color), "dark", dark)
 		styles.SetDark(dark)
+		m.details.Restyle()
 		m.messages.Restyle()
 		m.intro.Restyle()
 		return m, nil
@@ -388,11 +393,11 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if !m.outline.current(scopeKey(msg.scopeID), msg.gen) {
 			return m, nil
 		}
-		m.finishLoad(msg.scopeID)
+		cmd := m.finishLoad(msg.scopeID)
 		if msg.scopeID == m.scope.ID {
 			m.intro.Loaded()
 		}
-		return m, nil
+		return m, cmd
 	case relatedLoadedMsg:
 		if !m.outline.current(facetLoadKey(msg.parentID, msg.facetID), msg.gen) {
 			return m, nil
@@ -420,7 +425,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.handleKey(msg)
 	case tea.PasteMsg:
 		if m.search.Paste(msg.Content) {
+			m.outline.clearSearchOverrides()
 			m.rebuildOutline()
+			m.selectFirstMatch()
 			m.syncLayout()
 		}
 		return m, nil
@@ -490,6 +497,8 @@ func (m Model) View() tea.View {
 		content = help.View(m.width, m.height, m.keys)
 	} else if m.showCopy {
 		content = m.copyMenu.View(m.width, m.height, m.copyRes)
+	} else if m.showFollow {
+		content = m.followMenu.View(m.width, m.height)
 	} else {
 		content = m.render()
 	}
@@ -499,7 +508,7 @@ func (m Model) View() tea.View {
 	// Under tmux, focus regain (a reattach, with focus-events on) re-uploads
 	// Kitty images (scheduleResend). Nothing else needs focus events.
 	v.ReportFocus = icons.Graphics(m.icons) && m.caps.Multiplexer == terminal.MultiplexerTmux
-	if !m.showHelp && !m.showCopy {
+	if !m.showHelp && !m.showCopy && !m.showFollow {
 		v.MouseMode = tea.MouseModeCellMotion
 	}
 	return v

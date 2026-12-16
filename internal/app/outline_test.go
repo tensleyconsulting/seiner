@@ -559,7 +559,7 @@ func TestOrgPoliciesFollowIAM(t *testing.T) {
 		{"Cloud Platform", true},
 		{"platform", true},
 		{"demo-project", true},
-		{"prod", false},
+		{"prod", true},
 	} {
 		kids := children(tc.node)
 		if len(kids) < 2 || kids[0] != "IAM" {
@@ -1019,6 +1019,47 @@ func TestOrgPolicyExpandsToValues(t *testing.T) {
 	if v := kids[0]; v.Kind != resources.RowResource || v.Depth != pol.Depth+1 || v.Resource.Service != model.ServiceOrgPolicyValue ||
 		v.Resource.Name != "projects/demo-project/zones/us-central1-a/instances/web-1" || v.Resource.Badge != "ALLOW" {
 		t.Fatalf("value row %+v", v)
+	}
+}
+
+func TestOrgPoliciesShowInheritedGroupsAndValues(t *testing.T) {
+	t.Parallel()
+	m := sized(newTestModel())
+	enter := func(m Model, id string) Model {
+		m = jumpToID(m, id)
+		next, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+		return drain(next.(Model), cmd)
+	}
+	collID := model.CollectionID("projects/demo-project", model.ServiceOrgPolicy)
+	m = enter(m, collID)
+
+	// demo-project has 2 direct policies, then From platform (1), then From example-org (2).
+	kids := rowsUnder(m, collID)
+	var names []string
+	for _, r := range kids {
+		names = append(names, r.Resource.Name)
+	}
+	want := []string{
+		"compute.vmExternalIpAccess",
+		"storage.uniformBucketLevelAccess",
+		"From platform (1)",
+		"From example-org (2)",
+	}
+	if !slices.Equal(names, want) {
+		t.Fatalf("org policy rows = %q, want %q", names, want)
+	}
+
+	// Expanding From platform (1) reveals compute.restrictVpcPeering, which expands inline to its allowed value.
+	fromPlat := kids[2].Resource.ID
+	m = enter(m, fromPlat)
+	if !strings.Contains(m.details.View(), "Inherited organization policies") {
+		t.Fatalf("expected inherited org policies subtitle:\n%s", m.details.View())
+	}
+	polID := model.InheritedResource("projects/demo-project", "folders/platform") + "/policies/compute.restrictVpcPeering"
+	m = enter(m, polID)
+	vals := rowsUnder(m, polID)
+	if len(vals) != 1 || vals[0].Resource.Service != model.ServiceOrgPolicyValue || vals[0].Resource.Badge != "ALLOW" {
+		t.Fatalf("inherited list policy values = %+v", vals)
 	}
 }
 

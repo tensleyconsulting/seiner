@@ -401,23 +401,25 @@ indent children; no box-drawing tees or corners):
    (`Subnets`, `Firewalls`) without replacing siblings.
 3. Enter on a facet loads children indented under that facet. Multiple parents
    can be expanded at once (two VPCs’ subnets visible, firewalls still collapsed).
-4. Esc collapses the selected expansion. `/` searches what is loaded: while a
-   query is set, collections, Enabled Services, and any collapsed CRM scope
-   whose resources are already loaded open so their matches show. Search
-   never starts a load.
+4. Esc collapses the selected expansion. `/` searches what is already in memory:
+   while a query is set, collections, Enabled Services, collapsed CRM folders
+   with children in the hierarchy, loaded-but-collapsed scopes, facets, and
+   object prefix folders open so their matches show. Search never starts a load.
 5. GCS object names with `/` become folder nodes in the navigation pane. Enter expands
    a folder; objects show the basename.
 
 The details pane shows the selected navigation pane node compactly. The hero icon
 has the name and a subtitle beside it (the service label, or the owning
-scope for a collection row). Below are the description and a two-column
-key/value table: id, location, status (with `State` beside it; only when
-the provider reports one), creation time, then `Fields` in order. Labels follow under a divider. Synthetic rows
-(collections, folders) skip the id, location, and status they do not
-really have; a collection shows how many resources it groups. Long values
-wrap at spaces, commas, and slashes to at most four lines. Facets and a
-one-line action bar are pinned to the bottom of the pane; when the fields
-do not fit, they are clipped with `…` so the actions stay visible.
+scope for a collection row), pinned at the top of the pane. Below are the
+description and a two-column key/value table: id, location, status (with `State`
+beside it; only when the provider reports one), creation time, then `Fields` in
+order. Lists and labels follow under dividers. Synthetic rows (collections,
+folders) skip the id, location, and status they do not really have; a collection
+shows how many resources it groups. Long values wrap at spaces, commas, and
+slashes to at most four lines. Facets and a one-line action bar are pinned to
+the bottom of the pane; when the body overflows, it scrolls vertically with `↑`/`↓`,
+`PgUp`/`PgDn`, `g`/`G`, or the mouse wheel (the border title marks overflow with
+`↓`, `↑`, or `↑↓`), and `Tab` cycles the `Browse` facets (or click one directly).
 
 Click a row to select it; click the triangle to expand or collapse. Enter/Esc
 still expand and collapse from the keyboard.
@@ -578,11 +580,14 @@ shows IAM / Policy, not project-local VMs.
 Defaults (centralized, not hard-coded in components):
 
 ```
-↑ / k        Move up
-↓ / j        Move down
+↑ / k        Move up / scroll up
+↓ / j        Move down / scroll down
+PgUp / ^b    Page up
+PgDn / ^f    Page down
 ← / h        Previous pane
 → / l        Next pane (navigation → details → messages)
 g / G        Top / bottom
+Tab          Next Browse facet (in details)
 m            Show / hide the messages pane
 Enter        Expand / collapse
 Esc          Back / cancel
@@ -591,6 +596,8 @@ r            Refresh
 ?            Help
 c            Copy name / ID / JSON
 o            Copy Cloud Console URL
+f            Follow a referenced resource (opens overlay)
+b            Jump back to previous resource
 d            Details pane
 v            Switch view (Role Bindings: by role / by principal;
              Service Accounts: yours / all, including Google's)
@@ -626,16 +633,17 @@ last, together (`HierarchyNode.ChildrenFoldersLast`), so a project never
 sits between two folders. The `IAM` node
 comes first under every org, folder, and project, ahead of the other
 products and Enabled Services (`ServiceSpec.First`, split out by
-`model.SplitFirst`). `Organization
-Policies` is also `First` and follows IAM (First products keep table
-order). It lists only the policies set directly on that node
-(`orgpolicy.Provider` calls the node's own `policies.list`), so the row
-appears only on nodes that set a policy; inherited and effective policies
-are not shown yet. A policy with allowed or denied values (a list
-constraint) expands inline to one `Policy Value` row per value, badged
-`ALLOW` or `DENY`, with the rule's condition and number when there are
-several; the details pane clips long lists, the rows do not. Org Policy
-has no cheaper read, so the expansion lists the node's policies again.
+`model.SplitFirst`). `Organization Policies` is also `First` and follows IAM (First products keep
+table order). On a folder or project, `orgpolicy.Provider` lists the policies
+set directly on that node first, then walks its ancestors through Resource
+Manager (reusing `iam.Ancestors`) and lists inherited policies under one
+collapsed `From …` node per ancestor, nearest first (`model.SplitInherited`),
+marking policies overridden or merged on the current scope. A policy with
+allowed or denied values (a list constraint), direct or inherited, expands
+inline to one `Policy Value` row per value, badged `ALLOW` or `DENY`, with the
+rule's condition and number when there are several; the details pane clips long
+lists, the rows do not. Org Policy has no cheaper read, so the expansion lists
+the policy's source scope again.
 `Logging` (Log Sinks on every CRM node, Log Buckets and Log-based Metrics
 on projects) is an ordinary product, so on an org or folder it lists after the
 First products and before the child scopes.

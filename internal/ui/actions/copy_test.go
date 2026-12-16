@@ -131,3 +131,35 @@ func TestCopyViewDoesNotWrap(t *testing.T) {
 		}
 	}
 }
+
+func TestCopyFields(t *testing.T) {
+	t.Parallel()
+	r := sample()
+	r.Fields = []model.Field{
+		{Key: "internalIP", Value: "10.128.0.2"},
+		{Key: "empty", Value: ""},
+		{Key: "connectionName", Value: "demo-project:us-central1:postgres-prod"},
+	}
+	m := NewCopy(r, keys.Default())
+	if got := len(Targets(r)); got != 5 {
+		t.Fatalf("Targets len = %d, want 5 (name, ID, JSON + 2 non-empty fields)", got)
+	}
+	m.GoBottom()
+	sel := m.Selected()
+	if Title(r, sel) != "connectionName" || Label(r, sel) != "connectionName" {
+		t.Fatalf("bottom = %q / %q", Title(r, sel), Label(r, sel))
+	}
+	if p, err := Payload(r, sel); err != nil || p != "demo-project:us-central1:postgres-prod" {
+		t.Fatalf("payload = %q err=%v", p, err)
+	}
+	m.Move(-1)
+	if p, _ := Payload(r, m.Selected()); p != "10.128.0.2" {
+		t.Fatalf("internalIP payload = %q", p)
+	}
+	view := ansi.Strip(m.View(80, 24, r))
+	for _, want := range []string{"Fields ─", "internalIP", "10.128.0.2", "connectionName"} {
+		if !strings.Contains(view, want) {
+			t.Errorf("view missing %q:\n%s", want, view)
+		}
+	}
+}

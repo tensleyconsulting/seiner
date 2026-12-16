@@ -22,11 +22,25 @@ const (
 	targetCopies
 )
 
-// Targets lists r's copy targets: name, ID, JSON, then r.Copies.
+// Targets lists r's copy targets: name, ID, JSON, r.Copies, then r.Fields.
 func Targets(r model.Resource) []Target {
 	out := []Target{TargetName, TargetID, TargetJSON}
 	for i := range r.Copies {
 		out = append(out, targetCopies+Target(i))
+	}
+	base := targetCopies + Target(len(r.Copies))
+	for i := range copyFields(r) {
+		out = append(out, base+Target(i))
+	}
+	return out
+}
+
+func copyFields(r model.Resource) []model.Field {
+	var out []model.Field
+	for _, f := range r.Fields {
+		if f.Key != "" && f.Value != "" {
+			out = append(out, f)
+		}
 	}
 	return out
 }
@@ -38,6 +52,16 @@ func extra(r model.Resource, t Target) (model.Copy, bool) {
 		return model.Copy{}, false
 	}
 	return r.Copies[i], true
+}
+
+// field returns r's Field for t, if t is one of r.Fields.
+func field(r model.Resource, t Target) (model.Field, bool) {
+	fields := copyFields(r)
+	i := int(t - targetCopies - Target(len(r.Copies)))
+	if i < 0 || i >= len(fields) {
+		return model.Field{}, false
+	}
+	return fields[i], true
 }
 
 // Label is the short name the status flash uses ("copied id").
@@ -52,6 +76,9 @@ func Label(r model.Resource, t Target) string {
 	}
 	if c, ok := extra(r, t); ok {
 		return c.Label
+	}
+	if f, ok := field(r, t); ok {
+		return f.Key
 	}
 	return "value"
 }
@@ -69,6 +96,9 @@ func Title(r model.Resource, t Target) string {
 	if c, ok := extra(r, t); ok {
 		return c.Title
 	}
+	if f, ok := field(r, t); ok {
+		return f.Key
+	}
 	return Label(r, t)
 }
 
@@ -85,6 +115,9 @@ func Payload(r model.Resource, t Target) (string, error) {
 	if c, ok := extra(r, t); ok {
 		return c.Text, nil
 	}
+	if f, ok := field(r, t); ok {
+		return f.Value, nil
+	}
 	return r.Name, nil
 }
 
@@ -92,6 +125,7 @@ type copyRow struct {
 	target  Target
 	title   string
 	preview string
+	isField bool
 }
 
 // CopyModel is the centered copy-target overlay.
@@ -114,6 +148,7 @@ func NewCopy(r model.Resource, km keys.Map) CopyModel {
 
 func buildCopyRows(r model.Resource, targets []Target) []copyRow {
 	rows := make([]copyRow, len(targets))
+	fieldStart := targetCopies + Target(len(r.Copies))
 	for i, t := range targets {
 		preview, err := Payload(r, t)
 		if err != nil {
@@ -125,6 +160,7 @@ func buildCopyRows(r model.Resource, targets []Target) []copyRow {
 			target:  t,
 			title:   Title(r, t),
 			preview: preview,
+			isField: t >= fieldStart,
 		}
 	}
 	return rows
@@ -156,15 +192,15 @@ func (m CopyModel) View(width, height int, r model.Resource) string {
 	if len(rows) != len(m.targets) {
 		rows = buildCopyRows(r, m.targets)
 	}
-	innerW := min(56, max(36, width-8))
-	// Titles are ASCII; pad them to the widest so previews line up.
+	innerW := min(64, max(36, width-8))
+	contentW := max(16, innerW-6) // box border (2) and padding (4)
 	titleW := 0
 	for _, row := range rows {
-		titleW = max(titleW, len(row.title))
+		titleW = max(titleW, lipgloss.Width(row.title))
 	}
-	// The box's width includes its border (2) and padding (4); a row is
-	// the cursor (2), the title, and two spaces before the preview.
-	previewW := max(8, innerW-6-2-titleW-2)
+	titleW = min(titleW, max(12, contentW/3))
+	// A row is the cursor (2), the title, and two spaces before the preview.
+	previewW := max(8, contentW-2-titleW-2)
 
 	var b strings.Builder
 	b.WriteString(styles.TitleStyle().Render("Copy"))
@@ -173,8 +209,29 @@ func (m CopyModel) View(width, height int, r model.Resource) string {
 	b.WriteString(styles.MutedStyle().Render(hint))
 	b.WriteString("\n\n")
 
-	for i, row := range rows {
-		line := fmt.Sprintf("%-*s  %s", titleW, row.title, text.Truncate(row.preview, previewW))
+	maxRows := max(3, height-12)
+	start := 0
+	if len(rows) > maxRows {
+		start = min(max(0, m.cursor-maxRows/2), len(rows)-maxRows)
+	}
+	end := min(len(rows), start+maxRows)
+
+	shownFields := false
+	for i := start; i < end; i++ {
+		row := rows[i]
+		if row.isField && !shownFields {
+			shownFields = true
+			if i > start {
+				b.WriteString("\n")
+			}
+			label := "Fields"
+			rule := strings.Repeat("─", max(0, contentW-lipgloss.Width(label)-1))
+			b.WriteString(styles.MutedStyle().Render(label + " " + rule))
+			b.WriteString("\n")
+		}
+		title := text.Truncate(row.title, titleW)
+		pad := strings.Repeat(" ", max(0, titleW-lipgloss.Width(title)))
+		line := fmt.Sprintf("%s%s  %s", title, pad, text.Truncate(row.preview, previewW))
 		cursor := "  "
 		if i == m.cursor {
 			cursor = styles.Cursor().Render("> ")

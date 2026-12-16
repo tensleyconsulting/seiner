@@ -4,23 +4,28 @@ import "charm.land/bubbles/v2/key"
 
 // Map is the centralized key binding set.
 type Map struct {
-	Up       key.Binding
-	Down     key.Binding
-	Left     key.Binding
-	Right    key.Binding
-	Top      key.Binding
-	Bottom   key.Binding
-	Select   key.Binding
-	Back     key.Binding
-	Search   key.Binding
-	Refresh  key.Binding
-	Copy     key.Binding
-	Open     key.Binding
-	Details  key.Binding
-	Messages key.Binding
-	View     key.Binding
-	Help     key.Binding
-	Quit     key.Binding
+	Up        key.Binding
+	Down      key.Binding
+	Left      key.Binding
+	Right     key.Binding
+	Top       key.Binding
+	Bottom    key.Binding
+	PageUp    key.Binding
+	PageDown  key.Binding
+	NextFacet key.Binding
+	Select    key.Binding
+	Back      key.Binding
+	Search    key.Binding
+	Refresh   key.Binding
+	Copy      key.Binding
+	Open      key.Binding
+	Follow    key.Binding
+	JumpBack  key.Binding
+	Details   key.Binding
+	Messages  key.Binding
+	View      key.Binding
+	Help      key.Binding
+	Quit      key.Binding
 	// ForceQuit quits from anywhere, even while typing a search or with an
 	// overlay open, where Quit is text or closes the overlay.
 	ForceQuit key.Binding
@@ -56,6 +61,18 @@ func Default() Map {
 			key.WithKeys("G"),
 			key.WithHelp("G", "bottom"),
 		),
+		PageUp: key.NewBinding(
+			key.WithKeys("pgup", "ctrl+b"),
+			key.WithHelp("pgup/^b", "page up"),
+		),
+		PageDown: key.NewBinding(
+			key.WithKeys("pgdown", "ctrl+f"),
+			key.WithHelp("pgdn/^f", "page down"),
+		),
+		NextFacet: key.NewBinding(
+			key.WithKeys("tab"),
+			key.WithHelp("tab", "next facet"),
+		),
 		Select: key.NewBinding(
 			key.WithKeys("enter"),
 			key.WithHelp("enter", "select"),
@@ -79,6 +96,14 @@ func Default() Map {
 		Open: key.NewBinding(
 			key.WithKeys("o"),
 			key.WithHelp("o", "open console"),
+		),
+		Follow: key.NewBinding(
+			key.WithKeys("f"),
+			key.WithHelp("f", "follow ref"),
+		),
+		JumpBack: key.NewBinding(
+			key.WithKeys("b"),
+			key.WithHelp("b", "jump back"),
 		),
 		Details: key.NewBinding(
 			key.WithKeys("d"),
@@ -121,9 +146,9 @@ func (m Map) ShortHelp() []key.Binding {
 
 func (m Map) FullHelp() [][]key.Binding {
 	return [][]key.Binding{
-		{m.Up, m.Down, m.Top, m.Bottom},
-		{m.Left, m.Right, m.Select, m.Back},
-		{m.Search, m.Refresh, m.Copy, m.Open, m.Details, m.Messages, m.View},
+		{m.Up, m.Down, m.PageUp, m.PageDown, m.Top, m.Bottom},
+		{m.Left, m.Right, m.Select, m.NextFacet, m.Back},
+		{m.Search, m.Refresh, m.Copy, m.Open, m.Follow, m.JumpBack, m.Details, m.Messages, m.View},
 		{m.Help, m.Quit},
 	}
 }

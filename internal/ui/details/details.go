@@ -31,6 +31,15 @@ type Model struct {
 	facetCursor int
 	problems    []model.ProviderError
 	denials     []model.Denial
+	hasRefs     bool
+	// scroll is the first visible line of body.
+	scroll int
+	// body holds the rendered scrollable lines below the pinned header
+	// and above the pinned footer, wrapped at bodyW columns. Rebuilt on
+	// resource, size, problems, denials, or theme changes so View does
+	// no wrapping per frame.
+	body  []string
+	bodyW int
 }
 
 func New(renderer icons.Renderer, km keys.Map) Model {
@@ -40,24 +49,246 @@ func New(renderer icons.Renderer, km keys.Map) Model {
 func (m *Model) SetSize(width, height int) {
 	m.width = width
 	m.height = height
+	if m.bodyW != m.innerWidth() {
+		m.rebuildBody()
+	} else {
+		m.clampScroll()
+	}
 }
 
 func (m *Model) SetFocused(v bool) { m.focused = v }
 
 func (m *Model) SetResource(r *model.Resource) {
+	same := r != nil && m.resource != nil && r.ID == m.resource.ID
 	m.resource = r
-	if r == nil || m.facetCursor >= len(r.Facets) {
+	if !same {
+		m.scroll = 0
+		m.facetCursor = 0
+	} else if m.facetCursor >= len(r.Facets) {
 		m.facetCursor = 0
 	}
+	m.rebuildBody()
 }
 
 // SetProblems sets the provider errors shown under the resource. nil hides
 // the section.
-func (m *Model) SetProblems(errs []model.ProviderError) { m.problems = errs }
+func (m *Model) SetProblems(errs []model.ProviderError) {
+	m.problems = errs
+	m.rebuildBody()
+}
 
 // SetDenials sets the services skipped for missing permissions, shown under
 // the resource. nil hides the section.
-func (m *Model) SetDenials(d []model.Denial) { m.denials = d }
+func (m *Model) SetDenials(d []model.Denial) {
+	m.denials = d
+	m.rebuildBody()
+}
+
+// SetHasRefs records whether the selected resource has outbound or inbound
+// references to follow, so the action bar shows the follow hint.
+func (m *Model) SetHasRefs(v bool) { m.hasRefs = v }
+
+// Restyle renders the cached body again after the theme changed
+// (styles.SetDark), since the kept lines carry the old colors.
+func (m *Model) Restyle() { m.rebuildBody() }
+
+// CanScroll reports whether the details body overflows the viewport.
+func (m Model) CanScroll() bool { return m.maxScroll() > 0 }
+
+// ScrollOffset is the first visible line of the scrollable body.
+func (m Model) ScrollOffset() int { return m.scroll }
+
+// Scroll moves the details body by delta lines.
+func (m *Model) Scroll(delta int) {
+	m.scroll += delta
+	m.clampScroll()
+}
+
+// ScrollPage moves the details body by delta pages.
+func (m *Model) ScrollPage(delta int) {
+	m.Scroll(delta * max(1, m.bodyRoom()-1))
+}
+
+// GoTop scrolls the details body to the top.
+func (m *Model) GoTop() { m.scroll = 0 }
+
+// GoBottom scrolls the details body to the bottom.
+func (m *Model) GoBottom() { m.scroll = m.maxScroll() }
+
+// CycleFacet advances the selected Browse facet, wrapping around.
+func (m *Model) CycleFacet() {
+	if m.resource == nil || len(m.resource.Facets) == 0 {
+		return
+	}
+	m.facetCursor = (m.facetCursor + 1) % len(m.resource.Facets)
+}
+
+// SelectFacet sets the Browse facet cursor to i when in range.
+func (m *Model) SelectFacet(i int) {
+	if m.resource == nil || i < 0 || i >= len(m.resource.Facets) {
+		return
+	}
+	m.facetCursor = i
+}
+
+// FacetAt reports which Browse facet sits at pane-local row y, if any.
+func (m Model) FacetAt(y int) (int, bool) {
+	if m.resource == nil || len(m.resource.Facets) == 0 || m.height < 3 {
+		return 0, false
+	}
+	r := *m.resource
+	foot := m.renderFooter(r, m.innerWidth())
+	room := m.height - 2 - m.headerHeight() - lineCount(foot)
+	shown := 0
+	if room > 0 {
+		shown = min(len(m.bodyLines(m.innerWidth())), room)
+	}
+	firstFacetY := 1 + m.headerHeight() + shown + 1 // border + header + body + Browse divider
+	idx := y - firstFacetY
+	if idx < 0 || idx >= len(r.Facets) {
+		return 0, false
+	}
+	return idx, true
+}
+
+func (m Model) innerWidth() int {
+	return max(8, m.width-4)
+}
+
+func (m Model) headerHeight() int {
+	if m.resource == nil {
+		return 0
+	}
+	rows := 1
+	if m.renderer != nil {
+		rows = max(1, m.renderer.Rows(icons.SizeHero))
+	}
+	return max(rows, 2)
+}
+
+func (m Model) bodyRoom() int {
+	if m.resource == nil || m.height < 3 {
+		return 0
+	}
+	foot := m.renderFooter(*m.resource, m.innerWidth())
+	return m.height - 2 - m.headerHeight() - lineCount(foot)
+}
+
+func (m Model) maxScroll() int {
+	if m.resource == nil {
+		return 0
+	}
+	room := m.bodyRoom()
+	if room <= 0 {
+		return 0
+	}
+	return max(0, len(m.bodyLines(m.innerWidth()))-room)
+}
+
+func (m *Model) clampScroll() {
+	m.scroll = min(max(m.scroll, 0), m.maxScroll())
+}
+
+func (m *Model) rebuildBody() {
+	if m.resource == nil || m.width <= 0 {
+		m.body = nil
+		m.bodyW = 0
+		m.scroll = 0
+		return
+	}
+	m.bodyW = m.innerWidth()
+	m.body = m.renderBody(m.bodyW)
+	m.clampScroll()
+}
+
+func (m Model) bodyLines(width int) []string {
+	if m.bodyW == width && m.width > 0 {
+		return m.body
+	}
+	return m.renderBody(width)
+}
+
+func (m Model) renderBody(width int) []string {
+	if m.resource == nil {
+		return nil
+	}
+	r := *m.resource
+	var b strings.Builder
+	if r.Description != "" && r.Description != r.Service.Label() {
+		b.WriteString(wrap(r.Description, width))
+		b.WriteString("\n")
+	}
+	writeTable(&b, summaryRows(r), width)
+	writeLists(&b, r.Lists, width)
+
+	if len(r.Labels) > 0 {
+		writeDivider(&b, "Labels", width)
+		labelKeys := slices.Sorted(maps.Keys(r.Labels))
+		rows := make([]row, 0, len(labelKeys))
+		for _, k := range labelKeys {
+			rows = append(rows, row{key: k, value: r.Labels[k]})
+		}
+		writeTable(&b, rows, width)
+	}
+
+	if len(m.problems) > 0 {
+		writeProblems(&b, m.problems, width)
+	}
+	if len(m.denials) > 0 {
+		writeDenials(&b, m.denials, width)
+	}
+
+	s := strings.TrimRight(b.String(), "\n")
+	if s == "" {
+		return nil
+	}
+	return strings.Split(s, "\n")
+}
+
+func (m Model) renderFooter(r model.Resource, innerW int) string {
+	var foot strings.Builder
+	if len(r.Facets) > 0 {
+		writeDivider(&foot, "Browse", innerW)
+		for i, f := range r.Facets {
+			if m.focused && i == m.facetCursor {
+				foot.WriteString(styles.Cursor().Render("> "))
+				foot.WriteString(styles.SelectedRow().Render(f.Label))
+			} else {
+				foot.WriteString("  " + f.Label)
+			}
+			foot.WriteString("\n")
+		}
+	}
+	foot.WriteString(styles.MutedStyle().Render(strings.Repeat("─", innerW)))
+	foot.WriteString("\n")
+	actions := []key.Binding{m.keys.Open, m.keys.Copy}
+	if m.hasRefs || len(model.Refs(r)) > 0 {
+		actions = append(actions, m.keys.Follow)
+	}
+	if len(r.Facets) > 0 {
+		actions = append(actions, m.keys.Select)
+	}
+	writeActions(&foot, actions, innerW)
+	return strings.TrimRight(foot.String(), "\n")
+}
+
+func (m Model) title(totalBody, room int) string {
+	if room <= 0 || totalBody <= room {
+		return Title
+	}
+	above := m.scroll > 0
+	below := m.scroll+room < totalBody
+	switch {
+	case above && below:
+		return Title + " ↑↓"
+	case above:
+		return Title + " ↑"
+	case below:
+		return Title + " ↓"
+	default:
+		return Title
+	}
+}
 
 func (m *Model) MoveFacet(delta int) {
 	if m.resource == nil || len(m.resource.Facets) == 0 {
@@ -92,10 +323,7 @@ func (m Model) SelectedFacet() (model.Facet, bool) {
 }
 
 func (m Model) View() string {
-	innerW := m.width - 4
-	if innerW < 8 {
-		innerW = 8
-	}
+	innerW := m.innerWidth()
 
 	if m.resource == nil {
 		return styles.TitledPane(Title, m.focused, m.width, m.height, styles.MutedStyle().Render("Select a resource."))
@@ -103,88 +331,38 @@ func (m Model) View() string {
 
 	r := *m.resource
 
-	// Facets and actions are pinned below the fields so a long resource
-	// cannot push them out of the pane.
-	var foot strings.Builder
-	if len(r.Facets) > 0 {
-		writeDivider(&foot, "Browse", innerW)
-		for i, f := range r.Facets {
-			if m.focused && i == m.facetCursor {
-				foot.WriteString(styles.Cursor().Render("> "))
-				foot.WriteString(styles.SelectedRow().Render(f.Label))
-			} else {
-				foot.WriteString("  " + f.Label)
-			}
-			foot.WriteString("\n")
-		}
-	}
-	foot.WriteString(styles.MutedStyle().Render(strings.Repeat("─", innerW)))
-	foot.WriteString("\n")
-	actions := []key.Binding{m.keys.Open, m.keys.Copy}
-	if len(r.Facets) > 0 {
-		actions = append(actions, m.keys.Select)
-	}
-	writeActions(&foot, actions, innerW)
-	room := m.height - 2 - lineCount(foot.String())
+	var head strings.Builder
+	m.writeHeader(&head, r, innerW)
+	header := strings.TrimRight(head.String(), "\n")
 
-	var b strings.Builder
-	m.writeHeader(&b, r, innerW)
-	if r.Description != "" && r.Description != r.Service.Label() {
-		b.WriteString(wrap(r.Description, innerW))
-		b.WriteString("\n")
-	}
-	writeTable(&b, summaryRows(r), innerW)
-	writeLists(&b, r.Lists, innerW, room)
+	// Facets and actions are pinned below the scrollable body so a long
+	// resource cannot push them out of the pane.
+	foot := m.renderFooter(r, innerW)
+	lines := m.bodyLines(innerW)
+	room := m.height - 2 - lineCount(header) - lineCount(foot)
 
-	if len(r.Labels) > 0 {
-		writeDivider(&b, "Labels", innerW)
-		labelKeys := slices.Sorted(maps.Keys(r.Labels))
-		rows := make([]row, 0, len(labelKeys))
-		for _, k := range labelKeys {
-			rows = append(rows, row{key: k, value: r.Labels[k]})
-		}
-		writeTable(&b, rows, innerW)
+	var content string
+	if room > 0 && len(lines) > 0 {
+		start := min(m.scroll, max(0, len(lines)-room))
+		end := min(len(lines), start+room)
+		content = header + "\n" + strings.Join(lines[start:end], "\n") + "\n" + foot
+	} else {
+		content = header + "\n" + foot
 	}
-
-	if len(m.problems) > 0 {
-		writeProblems(&b, m.problems, innerW)
-	}
-	if len(m.denials) > 0 {
-		writeDenials(&b, m.denials, innerW)
-	}
-
-	body := clipLines(strings.TrimRight(b.String(), "\n"), room)
-	return styles.TitledPane(Title, m.focused, m.width, m.height, body+"\n"+strings.TrimRight(foot.String(), "\n"))
+	return styles.TitledPane(m.title(len(lines), room), m.focused, m.width, m.height, content)
 }
 
 // writeLists writes each non-empty list under a divider with its count,
-// one wrapped item per line. clipLines keeps room lines of the body, so
-// once a non-empty line lands past them nothing written after it shows:
-// the remaining items are not wrapped.
-func writeLists(b *strings.Builder, lists []model.List, width, room int) {
-	row := strings.Count(b.String(), "\n") // index of the next line
-	beyond := func(row int) bool { return room >= 2 && row >= room }
+// one wrapped item per line.
+func writeLists(b *strings.Builder, lists []model.List, width int) {
 	for _, l := range lists {
 		if len(l.Items) == 0 {
 			continue
 		}
 		writeDivider(b, l.Label+" ("+strconv.Itoa(len(l.Items))+")", width)
-		if beyond(row) { // a divider is never empty
-			return
-		}
-		row++
 		for _, item := range l.Items {
-			v := wrap(item, width)
-			b.WriteString(v)
+			b.WriteString(wrap(item, width))
 			b.WriteString("\n")
-			done := false
-			for line := range strings.SplitSeq(v, "\n") {
-				done = done || (line != "" && beyond(row))
-				row++
-			}
-			if done {
-				return
-			}
 		}
 	}
 }
@@ -233,6 +411,9 @@ func subtitle(r model.Resource) string {
 	case r.IsPrincipal():
 		return "Principal · " + scopeName(r.ScopeID)
 	case r.IsInheritedGroup():
+		if r.Service == model.ServiceOrgPolicy {
+			return "Inherited organization policies · " + scopeName(r.ScopeID)
+		}
 		return "Inherited role bindings · " + scopeName(r.ScopeID)
 	case r.IsSeverityGroup():
 		return "Vulnerabilities by severity"
@@ -374,17 +555,6 @@ func writeActions(b *strings.Builder, bindings []key.Binding, width int) {
 }
 
 func lineCount(s string) int { return strings.Count(strings.TrimRight(s, "\n"), "\n") + 1 }
-
-// clipLines keeps at most n lines of s, replacing the last kept line with a
-// muted … when lines were dropped. n below 2 leaves s for MaxHeight to clip.
-func clipLines(s string, n int) string {
-	lines := strings.Split(s, "\n")
-	if n < 2 || len(lines) <= n {
-		return s
-	}
-	lines = append(lines[:n-1], styles.MutedStyle().Render("…"))
-	return strings.Join(lines, "\n")
-}
 
 // writeProblems renders errs under a "Problems" divider: a marked service
 // and kind line, then the message.

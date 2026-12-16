@@ -207,15 +207,19 @@ hold it.
 
 | Key | Action |
 |-----|--------|
-| `j` / `k` or arrows | Move |
+| `j` / `k` or arrows | Move / scroll |
+| `PgUp` / `PgDn` (`Ctrl+B` / `Ctrl+F`) | Page up / down |
 | `h` / `l` or arrows | Previous / next pane |
 | `g` / `G` | Top / bottom |
+| `Tab` | Cycle `Browse` facet in details |
 | `Enter` | Expand / collapse in the navigation pane (or select) |
 | `Esc` | Collapse / back / clear search |
 | `/` | Search |
 | `r` | Refresh |
-| `c` | Copy name / ID / JSON (and resource-specific extras) |
+| `c` | Copy name, ID, JSON, any detail field, or resource-specific extras |
 | `o` | Copy Cloud Console URL |
+| `f` | Follow a referenced GCP resource or jump to loaded resources that use it (`Used by`) |
+| `b` | Jump back to the previous resource |
 | `d` | Details |
 | `m` | Show / hide messages pane |
 | `v` | Role Bindings: switch between by role and by principal. Service Accounts: show or hide Google's accounts |
@@ -226,6 +230,8 @@ Mouse:
 
 - Click a row in the navigation pane to select it, or its triangle to expand
   or collapse.
+- Click a `Browse` facet in the details pane to open it, or scroll the wheel
+  over details to read overflowing fields and lists.
 - Click `○ role` / `○ principal` on the Role Bindings row to switch views.
 - Click `○ yours` / `○ all` on the Service Accounts row to hide or show the
   service accounts Google created: the default Compute Engine and App Engine

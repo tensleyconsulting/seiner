@@ -232,7 +232,7 @@ func liveProviders(g *lazy.Group, rm *lazy.Value[crm.Clients], opts []option.Cli
 		iam.NewServiceAccounts(iamAdmin, iamPolicy),
 		iam.NewCustomRoles(iamRoles),
 		iam.NewRolePermissions(iamRoles),
-		orgpolicy.NewLazy(opts...),
+		orgpolicy.NewLazy(iamPolicy, opts...),
 		workspace.NewUsers(workspaceAPI),
 		workspace.NewGroups(workspaceAPI),
 		serviceusage.NewLazy(opts...),

@@ -286,17 +286,23 @@ func (m *Model) applyLoaded(scopeID string, res model.ProviderResult) {
 }
 
 // finishLoad runs once every provider has reported for a scope.
-func (m *Model) finishLoad(scopeID string) {
+func (m *Model) finishLoad(scopeID string) tea.Cmd {
 	key := scopeKey(scopeID)
 	m.outline.end(key)
 	errs := m.outline.finish(key)
 	m.outline.showKids[key] = true
 	m.rebuildOutline()
+	if m.pendingJump != nil && m.pendingJump.parentID == "" && m.pendingJump.scopeID == scopeID {
+		next, cmd := m.completeJump(m.pendingJump.ref, scopeID)
+		*m = next
+		return cmd
+	}
 	if scopeID == m.scope.ID {
 		m.nav.SelectKey(scopeID)
 		m.syncDetails()
 	}
 	m.flashResult(errs, fmt.Sprintf("loaded %d resources", len(m.outline.items(key))))
+	return nil
 }
 
 // logf adds a message to the messages pane. An error also turns the pane
@@ -410,6 +416,14 @@ func (m *Model) finishRelated(msg relatedDoneMsg) tea.Cmd {
 		cmd = m.prefetchOptionalOnly(m.outline.items(key))
 	}
 	m.rebuildOutline()
+	if m.pendingJump != nil && m.pendingJump.parentID == msg.parentID && m.pendingJump.facetID == msg.facetID {
+		if found {
+			*m = m.finishFacetJump(m.pendingJump.ref, req.parent, req.facet)
+		} else {
+			m.pendingJump = nil
+		}
+		return cmd
+	}
 	if req.prefetch && len(errs) == 0 {
 		return nil
 	}

@@ -95,6 +95,40 @@ func InheritedBindingUnder(under, scopeID string, ancestor Ancestor, origin Serv
 	return r
 }
 
+// InheritedOrgPolicy wraps an organization policy set on ancestor as
+// scopeID inherits it: listed under scopeID, with Origin set to the
+// ancestor's kind. override, when non-empty, notes how scopeID's own policy
+// interacts with it ("overridden on this scope" or "merged with parent").
+func InheritedOrgPolicy(scopeID string, ancestor Ancestor, r Resource, override string) Resource {
+	r.ID = InheritedResource(scopeID, ancestor.Name) + "/policies/" + url.PathEscape(r.Name)
+	r.ScopeID = scopeID
+	r.Origin = ScopeService(ancestor.Name)
+	md := make(map[string]string, len(r.Metadata)+4)
+	for k, v := range r.Metadata {
+		md[k] = v
+	}
+	md[MetaInheritedFrom] = ancestor.Name
+	md[MetaInheritedLevel] = strconv.Itoa(ancestor.Level)
+	if ancestor.DisplayName != "" {
+		md[MetaInheritedName] = ancestor.DisplayName
+	}
+	if override != "" {
+		md["override"] = override
+	}
+	r.Metadata = md
+	from := ancestor.Name
+	if ancestor.DisplayName != "" && ancestor.DisplayName != ancestor.Name {
+		from = ancestor.DisplayName + " (" + ancestor.Name + ")"
+	}
+	fields := slices.Clone(r.Fields)
+	if override != "" {
+		fields = append(fields, Field{Key: "override", Value: override})
+	}
+	fields = append(fields, Field{Key: MetaInheritedFrom, Value: from})
+	r.Fields = fields
+	return r
+}
+
 // InheritedResource is the resource part of the id of a binding scope (or
 // a resource) inherits from ancestor. It keeps scope as the id's prefix,
 // so the binding sits in scope like any other.
@@ -115,16 +149,16 @@ type InheritedGroup struct {
 	Bindings []Resource
 }
 
-// SplitInherited separates the bindings set on the scope itself from the
-// inherited ones, which it groups by ancestor, nearest first. Items keep
-// their order within own and within each group; anything that is not an
-// inherited binding stays in own. Group nodes sit under parent, the node
-// the bindings are listed under.
+// SplitInherited separates items set on the scope itself from inherited
+// ones (IAM bindings or organization policies carrying MetaInheritedFrom),
+// grouping inherited items by ancestor, nearest first. Items keep their
+// order within own and within each group; anything else stays in own.
+// Group nodes sit under parent.
 func SplitInherited(parent Resource, items []Resource) (own []Resource, inherited []InheritedGroup) {
 	at := map[string]int{}
 	for _, r := range items {
 		from := r.Metadata[MetaInheritedFrom]
-		if !r.IsBinding() || from == "" {
+		if (!r.IsBinding() && r.Service != ServiceOrgPolicy) || from == "" {
 			own = append(own, r)
 			continue
 		}
@@ -167,16 +201,22 @@ func inheritedGroupResource(parent Resource, bindings []Resource) Resource {
 	if label != from {
 		fromField = label + " (" + from + ")"
 	}
+	countKey := "bindings"
+	svc := ServiceIAMBinding
+	if first.Service == ServiceOrgPolicy {
+		countKey = "policies"
+		svc = ServiceOrgPolicy
+	}
 	return Resource{
 		ID:       parent.ID + "/inherited/" + url.PathEscape(from),
 		Name:     "From " + label + " (" + n + ")",
-		Service:  ServiceIAMBinding,
+		Service:  svc,
 		ScopeID:  parent.ScopeID,
 		Location: "global",
 		ParentID: parent.ID,
 		Origin:   first.Origin,
-		Metadata: map[string]string{MetaKind: KindInherited, MetaInheritedFrom: from, "bindings": n},
-		Fields:   []Field{{Key: MetaInheritedFrom, Value: fromField}, {Key: "bindings", Value: n}},
+		Metadata: map[string]string{MetaKind: KindInherited, MetaInheritedFrom: from, countKey: n},
+		Fields:   []Field{{Key: MetaInheritedFrom, Value: fromField}, {Key: countKey, Value: n}},
 	}
 }
 

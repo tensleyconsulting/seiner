@@ -105,6 +105,11 @@ func (m *Model) Scroll(delta int) {
 	m.clampScroll()
 }
 
+// ScrollPage moves the view by delta pages; negative is toward older messages.
+func (m *Model) ScrollPage(delta int) {
+	m.Scroll(delta * max(1, m.innerHeight()-1))
+}
+
 // GoTop shows the oldest messages.
 func (m *Model) GoTop() {
 	m.scroll = len(m.lines())

@@ -184,6 +184,11 @@ func (m *Model) GoBottom() {
 	m.ensureVisible()
 }
 
+// MovePage steps the cursor by delta pages.
+func (m *Model) MovePage(delta int) {
+	m.Move(delta * max(1, m.pageSize()-1))
+}
+
 func (m *Model) ensureVisible() {
 	page := m.pageSize()
 	if page <= 0 {
