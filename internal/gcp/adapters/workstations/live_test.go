@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"strings"
 	"testing"
 
 	"google.golang.org/api/googleapi"
@@ -59,7 +60,7 @@ func TestFromConfig(t *testing.T) {
 			MachineType: "e2-standard-8", PoolSize: 2, DisablePublicIpAddresses: true,
 			Accelerators: []*ws.Accelerator{{Type: "nvidia-tesla-t4", Count: 1}},
 		}},
-		Container: &ws.Container{Image: "code-oss", Env: map[string]string{"A": "1"}},
+		Container: &ws.Container{Image: "code-oss", Env: map[string]string{"API_TOKEN": "super-secret", "A": "1"}},
 		PersistentDirectories: []*ws.PersistentDirectory{
 			{MountPath: "/home", GcePd: &ws.GceRegionalPersistentDisk{SizeGb: 200, DiskType: "pd-ssd", ReclaimPolicy: "DELETE"}},
 			{MountPath: "/data", GceHd: &ws.GceHyperdiskBalancedHighAvailability{SizeGb: 100}},
@@ -68,7 +69,7 @@ func TestFromConfig(t *testing.T) {
 		Degraded:   true,
 	})
 	if c.Name != "code" || c.Cluster != "dev" || c.Location != "us-central1" || c.MachineType != "e2-standard-8" ||
-		c.PoolSize != 2 || !c.NoPublicIP || c.Image != "code-oss" || c.Env["A"] != "1" || !c.Degraded {
+		c.PoolSize != 2 || !c.NoPublicIP || c.Image != "code-oss" || !slices.Equal(c.EnvKeys, []string{"A", "API_TOKEN"}) || !c.Degraded {
 		t.Fatalf("config %+v", c)
 	}
 	if !slices.Equal(c.Accelerators, []string{"nvidia-tesla-t4 ×1"}) || !slices.Equal(c.Conditions, []string{"quota exceeded"}) {
@@ -112,12 +113,20 @@ func TestFromWorkstationVM(t *testing.T) {
 	got := fromWorkstation(&ws.Workstation{
 		Name:        "projects/p/locations/us-central1/workstationClusters/c/workstationConfigs/k/workstations/w",
 		State:       "STATE_RUNNING",
+		Env:         map[string]string{"DB_PASS": "hunter2", "EDITOR": "vim"},
 		RuntimeHost: &ws.RuntimeHost{GceInstanceHost: &ws.GceInstanceHost{Name: "workstations-abc123", Zone: "us-central1-a", Id: "123"}},
 	})
-	if got.VM != "us-central1-a/workstations-abc123" {
-		t.Fatalf("VM = %q", got.VM)
+	if got.VM != "us-central1-a/workstations-abc123" || !slices.Equal(got.EnvKeys, []string{"DB_PASS", "EDITOR"}) {
+		t.Fatalf("workstation = %+v", got)
 	}
-	if r := workstationResource("p", got); r.Metadata["vm"] != "us-central1-a/workstations-abc123" {
+	r := workstationResource("p", got)
+	if r.Metadata["vm"] != "us-central1-a/workstations-abc123" {
 		t.Fatalf("workstation resource = %+v", r.Metadata)
+	}
+	if r.Matches("hunter2") {
+		t.Fatal("workstation env value leaked into resource")
+	}
+	if j, err := r.JSON(); err != nil || strings.Contains(j, "hunter2") {
+		t.Fatalf("JSON err=%v leaked=%v", err, strings.Contains(j, "hunter2"))
 	}
 }

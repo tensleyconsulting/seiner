@@ -5,9 +5,13 @@ import (
 	"unicode/utf8"
 )
 
-// cleanLine strips terminal escape sequences, control characters, and Unicode
+// CleanLine strips terminal escape sequences, control characters, and Unicode
 // bidirectional overrides from s, collapsing CR, LF, and TAB into single
 // spaces so s is safe to render on a single terminal line.
+func CleanLine(s string) string {
+	return cleanLine(s)
+}
+
 func cleanLine(s string) string {
 	if !needsClean(s, false) {
 		return s

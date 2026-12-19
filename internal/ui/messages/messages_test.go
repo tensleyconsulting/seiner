@@ -103,3 +103,13 @@ func TestScrollFollowsAndHolds(t *testing.T) {
 		t.Fatalf("bottom:\n%s", v)
 	}
 }
+
+func TestAddSanitizesText(t *testing.T) {
+	t.Parallel()
+	m := New()
+	m.Add(Error, "\x1b[31mfake\x1b[0m \x1b]52;c;Zm9v\x07\u202eline1\nline2", at)
+	got := m.Entries()[0].Text
+	if got != "fake line1 line2" {
+		t.Fatalf("Entries()[0].Text = %q, want %q", got, "fake line1 line2")
+	}
+}

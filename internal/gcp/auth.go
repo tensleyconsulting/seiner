@@ -105,7 +105,11 @@ func fetchEmail(ctx context.Context, ts oauth2.TokenSource, url string) (string,
 	if err != nil {
 		return "", err
 	}
-	resp, err := oauth2.NewClient(ctx, ts).Do(req)
+	client := oauth2.NewClient(ctx, ts)
+	client.CheckRedirect = func(*http.Request, []*http.Request) error {
+		return errors.New("userinfo: redirects are not followed")
+	}
+	resp, err := client.Do(req)
 	if err != nil {
 		return "", err
 	}

@@ -115,9 +115,27 @@ func storageConsole(r Resource, s ConsoleScope) string {
 		if bucket == "" {
 			bucket = bucketName(r.ParentID)
 		}
-		return consoleURL("/storage/browser/_details/"+url.PathEscape(bucket)+"/"+r.Name, projectQuery(s.Project))
+		return consoleURL("/storage/browser/_details/"+url.PathEscape(bucket)+"/"+escapePathSegments(r.Name), projectQuery(s.Project))
 	}
 	return consoleURL("/storage/browser/"+url.PathEscape(r.Name), projectQuery(s.Project))
+}
+
+// escapePathSegments escapes each slash-separated segment of p while keeping
+// '/' separators intact, preventing query/fragment injection and dot-segment
+// path traversal.
+func escapePathSegments(p string) string {
+	segs := strings.Split(p, "/")
+	for i, seg := range segs {
+		switch seg {
+		case ".":
+			segs[i] = "%2E"
+		case "..":
+			segs[i] = "%2E%2E"
+		default:
+			segs[i] = url.PathEscape(seg)
+		}
+	}
+	return strings.Join(segs, "/")
 }
 
 // bigQueryConsole links the BigQuery node and connections to BigQuery
@@ -270,16 +288,54 @@ func artifactConsole(r Resource, s ConsoleScope) string {
 			u += "@" + n.Rest[3]
 		}
 	}
-	return "https://" + u
+	if safe, ok := registryConsoleURL(u); ok {
+		return safe
+	}
+	return consoleURL("/artifacts", projectQuery(s.Project))
 }
 
 // vulnerabilityConsole links to the scanned or signed image, whose Console
 // page has the vulnerability list and signature artifacts.
 func vulnerabilityConsole(r Resource, s ConsoleScope) string {
 	if img := r.Metadata[MetaArtifactImage]; img != "" {
-		return "https://" + img
+		if safe, ok := registryConsoleURL(img); ok {
+			return safe
+		}
 	}
 	return consoleURL("/artifacts", projectQuery(s.Project))
+}
+
+// registryConsoleURL validates that raw is a Google Artifact Registry or
+// Container Registry reference (host/path on *.pkg.dev, gcr.io, or *.gcr.io)
+// and escapes its path segments.
+func registryConsoleURL(raw string) (string, bool) {
+	host, path, ok := strings.Cut(raw, "/")
+	if !ok || path == "" || !isGoogleRegistryHost(host) {
+		return "", false
+	}
+	return "https://" + host + "/" + escapePathSegments(path), true
+}
+
+func isGoogleRegistryHost(host string) bool {
+	if host == "" {
+		return false
+	}
+	h := strings.ToLower(host)
+	if h != "gcr.io" && !strings.HasSuffix(h, ".gcr.io") && !strings.HasSuffix(h, ".pkg.dev") {
+		return false
+	}
+	for _, label := range strings.Split(h, ".") {
+		if label == "" || label[0] == '-' || label[len(label)-1] == '-' {
+			return false
+		}
+		for i := 0; i < len(label); i++ {
+			c := label[i]
+			if !((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-') {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 // loggingConsole links a log bucket to the Logs Storage page and a sink (or

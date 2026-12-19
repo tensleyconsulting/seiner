@@ -110,7 +110,7 @@ type swimmer struct {
 func New(r icons.Renderer, project string, now time.Time) Model {
 	return Model{
 		renderer:   r,
-		project:    project,
+		project:    model.CleanLine(project),
 		start:      now,
 		now:        now,
 		lastLaunch: now.Add(firstLaunch - launchGap),
@@ -803,7 +803,7 @@ func (m Model) title(recent model.ServiceType) (string, int) {
 		return s, ansi.StringWidth(s)
 	}
 	frame := spinner[int(m.now.Sub(m.start)/(80*time.Millisecond))%len(spinner)]
-	s := styles.Cursor().Render(frame) + " " + styles.TitleStyle().Render("catching "+m.project)
+	s := styles.Cursor().Render(frame) + " " + styles.TitleStyle().Render("catching "+model.CleanLine(m.project))
 	head := ansi.StringWidth(s)
 	if recent != "" {
 		s += styles.MutedStyle().Render("  · " + recent.Label())

@@ -6,6 +6,7 @@ import (
 
 	"charm.land/bubbles/v2/help"
 	"charm.land/lipgloss/v2"
+	"github.com/tensleyconsulting/seiner/internal/model"
 	"github.com/tensleyconsulting/seiner/internal/ui/keys"
 	"github.com/tensleyconsulting/seiner/internal/ui/styles"
 	"github.com/tensleyconsulting/seiner/internal/ui/text"
@@ -46,7 +47,7 @@ func (m *Model) SetWidth(w int) {
 	m.help.SetWidth(w)
 }
 
-func (m *Model) SetFlash(s string) { m.Flash = s }
+func (m *Model) SetFlash(s string) { m.Flash = model.CleanLine(s) }
 
 func (m Model) View() string {
 	kitty := "no"

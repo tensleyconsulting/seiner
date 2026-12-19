@@ -3,6 +3,7 @@ package gcs
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"maps"
 	"slices"
 
@@ -57,6 +58,10 @@ func (a lazyAPI) GetBucketPolicy(ctx context.Context, bucket string) ([]PolicyBi
 	return liveAPI{client: c}.GetBucketPolicy(ctx, bucket)
 }
 
+// maxBuckets caps ListBuckets so a project with huge bucket counts cannot
+// exhaust memory.
+const maxBuckets = 10000
+
 func (a liveAPI) ListBuckets(ctx context.Context, project string) ([]Bucket, error) {
 	it := a.client.Buckets(ctx, project)
 	var out []Bucket
@@ -67,6 +72,10 @@ func (a liveAPI) ListBuckets(ctx context.Context, project string) ([]Bucket, err
 		}
 		if err != nil {
 			return nil, err
+		}
+		if len(out) >= maxBuckets {
+			slog.Warn("gcs: bucket list reached defensive item cap", "project", project, "limit", maxBuckets)
+			return out, nil
 		}
 		out = append(out, fromAttrs(attrs))
 	}

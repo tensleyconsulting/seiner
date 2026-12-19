@@ -4,6 +4,7 @@ import (
 	"embed"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"log/slog"
 	"maps"
@@ -19,9 +20,14 @@ import (
 //go:embed assets/*.svg
 var iconFS embed.FS
 
-// maxIconFile caps a custom icon file. Icons are a few kilobytes; this keeps
-// a stray large file from stalling startup.
-const maxIconFile = 4 << 20
+const (
+	// maxIconFile caps a custom PNG icon file. Icons are a few kilobytes; this
+	// keeps a stray large file from stalling startup.
+	maxIconFile = 4 << 20
+	// maxSVGFile applies a tighter cap to custom SVG files to bound XML/path
+	// parsing and rasterization work.
+	maxSVGFile = 512 << 10
+)
 
 var (
 	builtinPNGs = sync.OnceValue(func() map[model.ServiceType][]byte {
@@ -63,10 +69,17 @@ func loadPNGs(dir string) map[model.ServiceType][]byte {
 	if dir == "" {
 		return maps.Clone(builtinPNGs())
 	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		slog.Warn("custom icons directory unavailable; using built-in icons", "dir", dir, "err", err)
+		return maps.Clone(builtinPNGs())
+	}
+	defer root.Close()
+
 	out := make(map[model.ServiceType][]byte)
 	custom := 0
 	for _, name := range Names() {
-		png, fromDir := loadIcon(dir, name, rasterSize)
+		png, fromDir := loadIconRoot(root, dir, name, rasterSize)
 		if png == nil {
 			continue
 		}
@@ -85,19 +98,36 @@ func loadPNGs(dir string) map[model.ServiceType][]byte {
 // skipped. It returns nil when neither source has the icon. Service icons are
 // square; Logo keeps its own shape, which is wider than tall.
 func loadIcon(dir string, name model.ServiceType, size int) (png []byte, fromDir bool) {
-	if png := loadCustom(dir, name, size); png != nil {
+	if dir != "" {
+		root, err := os.OpenRoot(dir)
+		if err != nil {
+			slog.Warn("custom icons directory unavailable; using built-in icon", "dir", dir, "err", err)
+		} else {
+			defer root.Close()
+			return loadIconRoot(root, dir, name, size)
+		}
+	}
+	return loadPNG(name, size), false
+}
+
+func loadIconRoot(root *os.Root, dir string, name model.ServiceType, size int) (png []byte, fromDir bool) {
+	if png := loadCustomFromRoot(root, dir, name, size); png != nil {
 		return png, true
 	}
 	return loadPNG(name, size), false
 }
 
-func loadCustom(dir string, name model.ServiceType, size int) []byte {
-	if dir == "" {
+func loadCustomFromRoot(root *os.Root, dir string, name model.ServiceType, size int) []byte {
+	if root == nil {
 		return nil
 	}
 	for _, ext := range []string{".svg", ".png"} {
-		path := filepath.Join(dir, string(name)+ext)
-		data, err := readIconFile(path)
+		filename := string(name) + ext
+		limit := int64(maxIconFile)
+		if ext == ".svg" {
+			limit = maxSVGFile
+		}
+		data, err := readIconFile(root, filename, limit)
 		if errors.Is(err, fs.ErrNotExist) {
 			continue
 		}
@@ -109,7 +139,7 @@ func loadCustom(dir string, name model.ServiceType, size int) []byte {
 			}
 		}
 		if err != nil {
-			slog.Warn("custom icon unusable; using the built-in icon", "file", path, "err", err)
+			slog.Warn("custom icon unusable; using the built-in icon", "file", filepath.Join(dir, filename), "err", err)
 			return nil
 		}
 		return data
@@ -117,18 +147,30 @@ func loadCustom(dir string, name model.ServiceType, size int) []byte {
 	return nil
 }
 
-func readIconFile(path string) ([]byte, error) {
-	info, err := os.Stat(path)
+func readIconFile(root *os.Root, name string, limit int64) ([]byte, error) {
+	f, err := root.OpenFile(name, os.O_RDONLY|nonBlockFlag, 0)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	info, err := f.Stat()
 	if err != nil {
 		return nil, err
 	}
 	if !info.Mode().IsRegular() {
 		return nil, errors.New("not a regular file")
 	}
-	if info.Size() > maxIconFile {
-		return nil, fmt.Errorf("%d bytes is over the %d byte limit", info.Size(), maxIconFile)
+	if info.Size() > limit {
+		return nil, fmt.Errorf("%d bytes is over the %d byte limit", info.Size(), limit)
 	}
-	return os.ReadFile(path)
+	data, err := io.ReadAll(io.LimitReader(f, limit+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(data)) > limit {
+		return nil, fmt.Errorf("file exceeds the %d byte limit", limit)
+	}
+	return data, nil
 }
 
 // loadPNG rasterizes one embedded asset at size, or returns nil.

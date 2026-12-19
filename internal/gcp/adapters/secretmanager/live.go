@@ -3,6 +3,7 @@ package secretmanager
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -58,6 +59,9 @@ var (
 // errStop ends paging once the version limit is reached.
 var errStop = errors.New("stop")
 
+// maxSecrets caps ListSecrets as a defensive memory bound.
+const maxSecrets = 10000
+
 // ListSecrets lists the project's global secrets. Regional secrets
 // (projects/p/locations/l/secrets) are a separate collection and not
 // listed.
@@ -65,11 +69,15 @@ func (a liveAPI) ListSecrets(ctx context.Context, project string) ([]Secret, err
 	var out []Secret
 	err := a.svc.Projects.Secrets.List("projects/"+project).Pages(ctx, func(resp *sm.ListSecretsResponse) error {
 		for _, s := range resp.Secrets {
+			if len(out) >= maxSecrets {
+				slog.Warn("secretmanager: secret list reached defensive item cap", "project", project, "limit", maxSecrets)
+				return errStop
+			}
 			out = append(out, fromSecret(s))
 		}
 		return nil
 	})
-	if err != nil {
+	if err != nil && !errors.Is(err, errStop) {
 		return nil, err
 	}
 	return out, nil

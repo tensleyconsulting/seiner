@@ -218,3 +218,31 @@ func TestViewLongQueryIsOneRow(t *testing.T) {
 		t.Fatalf("View = %q, want …<end of query>█", got)
 	}
 }
+
+func TestPasteSanitizesAndCaps(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name string
+		in   string
+		want string
+	}{
+		{"ansi csi", "\x1b[31mred\x1b[0m", "red"},
+		{"osc 52", "\x1b]52;c;Zm9v\x07ok", "ok"},
+		{"bidi and controls", "a\u202eb\x00c\x7fd", "abcd"},
+		{"crlf and tab", "one\r\ntwo\tthree", "one two three"},
+		{"length cap", strings.Repeat("é", maxQueryRunes+50), strings.Repeat("é", maxQueryRunes)},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			m := New(keys.Default())
+			m.Activate()
+			if !m.Paste(tc.in) {
+				t.Fatal("Paste not consumed")
+			}
+			if m.Query != tc.want {
+				t.Fatalf("Query len=%d %q, want len=%d %q", len(m.Query), m.Query, len(tc.want), tc.want)
+			}
+		})
+	}
+}

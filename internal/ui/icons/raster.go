@@ -19,6 +19,8 @@ const (
 
 	// maxPNGSide caps a custom PNG's width and height before decoding.
 	maxPNGSide = 4096
+	// maxSVGPaths caps the number of paths in an SVG to bound rasterization work.
+	maxSVGPaths = 4096
 )
 
 // rasterSVG draws svg with its long side size pixels, keeping the viewBox's
@@ -32,8 +34,11 @@ func rasterSVG(svg []byte, size int) ([]byte, error) {
 	if len(icon.SVGPaths) == 0 {
 		return nil, errors.New("svg has nothing to draw")
 	}
-	if icon.ViewBox.W <= 0 || icon.ViewBox.H <= 0 {
-		return nil, errors.New("svg has no viewBox or size")
+	if len(icon.SVGPaths) > maxSVGPaths {
+		return nil, fmt.Errorf("svg has %d paths, over %d", len(icon.SVGPaths), maxSVGPaths)
+	}
+	if !validViewBox(icon.ViewBox.W, icon.ViewBox.H) {
+		return nil, errors.New("svg has no valid viewBox or size")
 	}
 	w, h := fit(icon.ViewBox.W, icon.ViewBox.H, size)
 	icon.SetTarget(0, 0, float64(w), float64(h))
@@ -48,11 +53,17 @@ func rasterSVG(svg []byte, size int) ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
+func validViewBox(w, h float64) bool {
+	return !math.IsNaN(w) && !math.IsInf(w, 0) &&
+		!math.IsNaN(h) && !math.IsInf(h, 0) &&
+		w > 0 && h > 0
+}
+
 // normalize scales strokes into the viewBox. oksvg strokes in output
 // pixels, so a 2-unit stroke in a 24-unit viewBox would be 2px at any size
 // where a browser draws it at a twelfth of the image.
 func normalize(icon *oksvg.SvgIcon, size int) {
-	if icon.ViewBox.W <= 0 || icon.ViewBox.H <= 0 {
+	if !validViewBox(icon.ViewBox.W, icon.ViewBox.H) {
 		return
 	}
 	scale := float64(size) / max(icon.ViewBox.W, icon.ViewBox.H)

@@ -109,3 +109,37 @@ func TestInitRefusesSymlink(t *testing.T) {
 		t.Fatalf("symlink target changed: %q", b)
 	}
 }
+
+func TestInitTightensExistingPermissions(t *testing.T) {
+	prev := slog.Default()
+	t.Cleanup(func() { slog.SetDefault(prev) })
+
+	path := filepath.Join(t.TempDir(), "seiner.log")
+	if err := os.WriteFile(path, []byte("old\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(path, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	closeLog, err := Init(path, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = closeLog() })
+	fi, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := fi.Mode().Perm(); got != 0o600 {
+		t.Fatalf("mode = %o, want 0600", got)
+	}
+}
+
+func TestInitRejectsDirectory(t *testing.T) {
+	prev := slog.Default()
+	t.Cleanup(func() { slog.SetDefault(prev) })
+
+	if _, err := Init(t.TempDir(), false); err == nil {
+		t.Fatal("Init on a directory should fail")
+	}
+}

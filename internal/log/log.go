@@ -46,5 +46,22 @@ func open(path string, debug bool) (*os.File, error) {
 	if debug {
 		flags = os.O_TRUNC | os.O_CREATE | os.O_WRONLY | openNoFollow
 	}
-	return os.OpenFile(path, flags, 0o600)
+	f, err := os.OpenFile(path, flags, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	fi, err := f.Stat()
+	if err != nil {
+		_ = f.Close()
+		return nil, err
+	}
+	if !fi.Mode().IsRegular() {
+		_ = f.Close()
+		return nil, fmt.Errorf("%s: not a regular file", path)
+	}
+	if err := tightenPerms(f, fi); err != nil {
+		_ = f.Close()
+		return nil, err
+	}
+	return f, nil
 }

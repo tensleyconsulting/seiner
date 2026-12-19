@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"maps"
 	"strings"
 	"time"
@@ -116,6 +117,10 @@ func (a lazyAPI) TestPermissions(ctx context.Context, scopeID string, perms []st
 
 var _ Client = lazyAPI{}
 
+// maxProjects caps SearchProjects so an extraordinarily large organization
+// cannot exhaust memory during tree construction.
+const maxProjects = 10000
+
 func (a liveAPI) SearchProjects(ctx context.Context) ([]Project, error) {
 	it := a.Projects.SearchProjects(ctx, &resourcemanagerpb.SearchProjectsRequest{})
 	var out []Project
@@ -133,6 +138,10 @@ func (a liveAPI) SearchProjects(ctx context.Context) ([]Project, error) {
 		id := p.GetProjectId()
 		if id == "" {
 			continue
+		}
+		if len(out) >= maxProjects {
+			slog.Warn("crm: project search reached defensive item cap", "limit", maxProjects)
+			return out, nil
 		}
 		out = append(out, Project{
 			ID:          id,

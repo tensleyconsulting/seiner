@@ -213,7 +213,7 @@ func (m *Model) applyHierarchy(root model.HierarchyNode) {
 		m.scope = root
 	}
 	m.revealPath(m.scope.ID)
-	m.status.Project = m.scope.Name
+	m.status.Project = model.CleanLine(m.scope.Name)
 	m.rebuildOutline()
 }
 
@@ -368,7 +368,7 @@ func (m *Model) noteQuotaProject(e model.ProviderError) bool {
 			fix = "set GOOGLE_CLOUD_QUOTA_PROJECT=PROJECT"
 		}
 		m.logf(messages.Warn, "%s is not enabled in your quota project %s, so %s are hidden. Enable it there, or bill another project: %s",
-			e.API, e.Project, e.Service.CollectionLabel(), fix)
+			model.CleanLine(e.API), model.CleanLine(e.Project), e.Service.CollectionLabel(), fix)
 	}
 	return true
 }

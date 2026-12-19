@@ -55,7 +55,13 @@ func NewLazy(g *lazy.Group, opts ...option.ClientOption) Provider {
 			internaloption.WithDefaultScopes("https://www.googleapis.com/auth/cloud-platform"),
 		}, opts...)
 		c, _, err := htransport.NewClient(ctx, allOpts...)
-		return c, err
+		if err != nil {
+			return nil, err
+		}
+		// Never let oauth2.Transport follow redirects automatically; it would
+		// re-attach the cloud-platform Bearer token on redirected requests.
+		c.CheckRedirect = noAutoRedirect
+		return c, nil
 	})
 	locs := regions.Cached(func(ctx context.Context, project string) ([]string, error) {
 		c, err := l.Get(ctx)
@@ -488,7 +494,7 @@ func parseTime(s string) time.Time {
 type liveScanAPI struct{ svc *ca.Service }
 
 func (a liveScanAPI) ListVulnerabilities(ctx context.Context, project, resourceURL string, limit int) ([]Vulnerability, bool, error) {
-	filter := `kind="VULNERABILITY" AND resourceUrl="` + strings.ReplaceAll(resourceURL, `"`, `\"`) + `"`
+	filter := vulnerabilityFilter(resourceURL)
 	call := a.svc.Projects.Occurrences.List("projects/" + project).Filter(filter).PageSize(int64(pageSize(limit)))
 	var out []Vulnerability
 	token := ""
@@ -573,6 +579,8 @@ func versionString(v *ca.Version) string {
 const (
 	maxManifestBytes = 1 << 20
 	maxBundleBytes   = 1 << 20
+	maxOCIRedirects  = 5
+	maxReferrers     = 500
 
 	ociIndexAccept    = "application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json"
 	ociManifestAccept = "application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json"
@@ -585,19 +593,45 @@ const (
 	inTotoPayloadType   = "application/vnd.in-toto+json"
 )
 
-type liveOCI struct {
-	http    *http.Client
-	hostURL func(location string) string // nil uses "https://" + location + "-docker.pkg.dev"
+func vulnerabilityFilter(resourceURL string) string {
+	escaped := strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(resourceURL)
+	return `kind="VULNERABILITY" AND resourceUrl="` + escaped + `"`
 }
 
-func (c liveOCI) baseURL(location string) string {
-	if c.hostURL != nil {
-		return strings.TrimRight(c.hostURL(location), "/")
+func noAutoRedirect(*http.Request, []*http.Request) error {
+	return http.ErrUseLastResponse
+}
+
+func validOCILocation(loc string) bool {
+	if loc == "" || loc[0] == '-' || loc[len(loc)-1] == '-' {
+		return false
 	}
-	return "https://" + location + "-docker.pkg.dev"
+	for i := 0; i < len(loc); i++ {
+		c := loc[i]
+		if !((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-') {
+			return false
+		}
+	}
+	return true
 }
 
-func ociRepoPath(project, repo, pkg string) string {
+type liveOCI struct {
+	http      *http.Client
+	plainHTTP *http.Client                 // unauthenticated client for redirects; nil uses default
+	hostURL   func(location string) string // nil uses "https://" + location + "-docker.pkg.dev"
+}
+
+func (c liveOCI) baseURL(location string) (string, error) {
+	if !validOCILocation(location) {
+		return "", fmt.Errorf("artifactregistry: invalid location %q", location)
+	}
+	if c.hostURL != nil {
+		return strings.TrimRight(c.hostURL(location), "/"), nil
+	}
+	return "https://" + location + "-docker.pkg.dev", nil
+}
+
+func ociRepoPath(project, repo, pkg string) (string, error) {
 	raw := strings.ReplaceAll(project, ":", "/") + "/" + repo + "/" + pkg
 	segs := strings.Split(raw, "/")
 	out := make([]string, 0, len(segs))
@@ -605,9 +639,24 @@ func ociRepoPath(project, repo, pkg string) string {
 		if s == "" {
 			continue
 		}
+		if s == "." || s == ".." {
+			return "", fmt.Errorf("artifactregistry: invalid path segment %q", s)
+		}
 		out = append(out, url.PathEscape(s))
 	}
-	return strings.Join(out, "/")
+	return strings.Join(out, "/"), nil
+}
+
+func (c liveOCI) repoBase(project, location, repo, pkg string) (string, error) {
+	host, err := c.baseURL(location)
+	if err != nil {
+		return "", err
+	}
+	path, err := ociRepoPath(project, repo, pkg)
+	if err != nil {
+		return "", err
+	}
+	return host + "/v2/" + path, nil
 }
 
 func (c liveOCI) ListSignatures(ctx context.Context, project, location, repo, pkg, digest string, limit int) ([]Signature, bool, error) {
@@ -617,7 +666,10 @@ func (c liveOCI) ListSignatures(ctx context.Context, project, location, repo, pk
 	if c.http == nil {
 		return nil, false, errors.New("artifactregistry: no OCI HTTP client")
 	}
-	base := c.baseURL(location) + "/v2/" + ociRepoPath(project, repo, pkg)
+	base, err := c.repoBase(project, location, repo, pkg)
+	if err != nil {
+		return nil, false, err
+	}
 	seenManifests := map[string]bool{}
 	var out []Signature
 
@@ -625,6 +677,11 @@ func (c liveOCI) ListSignatures(ctx context.Context, project, location, repo, pk
 	referrers, err := c.fetchReferrers(ctx, base, digest)
 	if err != nil {
 		return nil, false, err
+	}
+	referrersTruncated := false
+	if len(referrers) > maxReferrers {
+		referrers = referrers[:maxReferrers]
+		referrersTruncated = true
 	}
 	for _, desc := range referrers {
 		if !isSignatureReferrer(desc) {
@@ -687,7 +744,7 @@ func (c liveOCI) ListSignatures(ctx context.Context, project, location, repo, pk
 		return nil, false, err
 	}
 	if !ok || seenManifests[manifestDigest] {
-		return out, false, nil
+		return out, referrersTruncated, nil
 	}
 	var sigLayers []ociDescriptor
 	for _, layer := range manifest.Layers {
@@ -702,7 +759,7 @@ func (c liveOCI) ListSignatures(ctx context.Context, project, location, repo, pk
 		id := layerID(manifestDigest, i, len(sigLayers))
 		out = append(out, fromSimpleSigningLayer(layer, id, "tag", sigTag, manifestDigest, cmp.Or(manifest.ArtifactType, layer.MediaType), ""))
 	}
-	return out, false, nil
+	return out, referrersTruncated, nil
 }
 
 func layerID(manifestDigest string, idx, total int) string {
@@ -801,7 +858,10 @@ func (c liveOCI) enrichVersions(ctx context.Context, project, location, repo, pk
 	if c.http == nil || len(versions) == 0 {
 		return
 	}
-	base := c.baseURL(location) + "/v2/" + ociRepoPath(project, repo, pkg)
+	base, err := c.repoBase(project, location, repo, pkg)
+	if err != nil {
+		return
+	}
 
 	type childInfo struct {
 		parentDigest  string
@@ -882,7 +942,10 @@ func (c liveOCI) ListArtifacts(ctx context.Context, project, location, repo, pkg
 	if c.http == nil {
 		return nil, false, errors.New("artifactregistry: no OCI HTTP client")
 	}
-	base := c.baseURL(location) + "/v2/" + ociRepoPath(project, repo, pkg)
+	base, err := c.repoBase(project, location, repo, pkg)
+	if err != nil {
+		return nil, false, err
+	}
 	seen := map[string]bool{}
 	var out []Version
 
@@ -994,17 +1057,72 @@ func (c liveOCI) fetchBlob(ctx context.Context, base, digest string, maxBytes in
 	return body, ok, err
 }
 
+func isRedirectStatus(code int) bool {
+	switch code {
+	case http.StatusMovedPermanently, http.StatusFound, http.StatusSeeOther,
+		http.StatusTemporaryRedirect, http.StatusPermanentRedirect:
+		return true
+	default:
+		return false
+	}
+}
+
 func (c liveOCI) get(ctx context.Context, reqURL, accept string, maxBytes int64) (body []byte, digest string, ok bool, err error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, reqURL, nil)
-	if err != nil {
-		return nil, "", false, err
+	authClient := c.http
+	if authClient.CheckRedirect == nil {
+		cp := *authClient
+		cp.CheckRedirect = noAutoRedirect
+		authClient = &cp
 	}
-	if accept != "" {
-		req.Header.Set("Accept", accept)
+	plainClient := c.plainHTTP
+	if plainClient == nil {
+		plainClient = &http.Client{CheckRedirect: noAutoRedirect}
+	} else if plainClient.CheckRedirect == nil {
+		cp := *plainClient
+		cp.CheckRedirect = noAutoRedirect
+		plainClient = &cp
 	}
-	resp, err := c.http.Do(req)
-	if err != nil {
-		return nil, "", false, err
+
+	curURL := reqURL
+	var resp *http.Response
+	for hop := 0; ; hop++ {
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, curURL, nil)
+		if err != nil {
+			return nil, "", false, err
+		}
+		if accept != "" {
+			req.Header.Set("Accept", accept)
+		}
+		client := authClient
+		if hop > 0 {
+			// Follow redirects without the authenticated transport so the
+			// cloud-platform Bearer token is never forwarded to a redirect target.
+			client = plainClient
+		}
+		resp, err = client.Do(req)
+		if err != nil {
+			return nil, "", false, err
+		}
+		if !isRedirectStatus(resp.StatusCode) {
+			break
+		}
+		loc := resp.Header.Get("Location")
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4<<10))
+		resp.Body.Close()
+		if loc == "" {
+			return nil, "", false, errors.New("artifactregistry: redirect without Location header")
+		}
+		if hop >= maxOCIRedirects {
+			return nil, "", false, fmt.Errorf("artifactregistry: exceeded %d redirects", maxOCIRedirects)
+		}
+		next, err := req.URL.Parse(loc)
+		if err != nil {
+			return nil, "", false, fmt.Errorf("artifactregistry: invalid redirect URL: %w", err)
+		}
+		if !strings.EqualFold(next.Scheme, "https") {
+			return nil, "", false, fmt.Errorf("artifactregistry: refusing non-HTTPS redirect to %q", next.Scheme)
+		}
+		curURL = next.String()
 	}
 	defer resp.Body.Close()
 

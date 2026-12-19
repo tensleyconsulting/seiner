@@ -81,6 +81,15 @@ func TestSetFlashUpdatesView(t *testing.T) {
 	}
 }
 
+func TestSetFlashSanitizesInput(t *testing.T) {
+	t.Parallel()
+	m := New("p", "a@b.com", "text", false, keys.Default())
+	m.SetFlash("ok\x1b[31mred\x1b[0m\u202e\nline2")
+	if m.Flash != "okred line2" {
+		t.Fatalf("Flash = %q, want %q", m.Flash, "okred line2")
+	}
+}
+
 // Truncating into the styled help must not cut an escape sequence in half.
 func TestViewTruncatesStyledHelpWhole(t *testing.T) {
 	t.Parallel()

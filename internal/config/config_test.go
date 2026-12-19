@@ -450,6 +450,19 @@ func TestLoadInitialResourceErrors(t *testing.T) {
 		{"--initial-resource", "folders/"},
 		{"--initial-resource", "folders/1/x"},
 		{"--initial-resource", "projects/My Project"},
+		{"--initial-resource", "projects/.."},
+		{"--initial-resource", "projects/."},
+		{"--initial-resource", "projects/a..b"},
+		{"--initial-resource", "projects/-bad"},
+		{"--initial-resource", "projects/bad-"},
+		{"--initial-resource", "projects/:p"},
+		{"--initial-resource", "projects/example.com:"},
+		{"--initial-resource", "projects/.example.com:p"},
+		{"--initial-resource", "folders/.."},
+		{"--initial-resource", "folders/abc"},
+		{"--initial-resource", "organizations/.."},
+		{"--initial-resource", "organizations/org-1"},
+		{"--project", ".."},
 		{"--config", writeConfig(t, "project: p\n")},
 	} {
 		if _, err := Load(args); err == nil {
@@ -459,6 +472,27 @@ func TestLoadInitialResourceErrors(t *testing.T) {
 	_, err := Load([]string{"--config", writeConfig(t, "project: p\n")})
 	if err == nil || !strings.Contains(err.Error(), "initial-resource: projects/p") {
 		t.Errorf("old project key should say what replaced it: %v", err)
+	}
+}
+
+func TestLoadImpersonateValidation(t *testing.T) {
+	clearEnv(t)
+	for _, bad := range []string{
+		"not-an-email",
+		"sa@nodot",
+		"sa@a/b.iam.gserviceaccount.com",
+		"sa@a.iam.gserviceaccount.com?foo=bar",
+		"sa@a.iam.gserviceaccount.com#frag",
+		"sa @a.iam.gserviceaccount.com",
+		"@a.iam.gserviceaccount.com",
+		"sa@a@b.iam.gserviceaccount.com",
+		"sa\x00@a.iam.gserviceaccount.com",
+		"sa@a.iam.gserviceaccount.com\x1b[31m",
+		"sa@a.iam.gserviceaccount.com\x7f",
+	} {
+		if _, err := Load([]string{"--impersonate", bad}); err == nil {
+			t.Errorf("--impersonate %q: expected error", bad)
+		}
 	}
 }
 

@@ -199,7 +199,7 @@ func workstationFixtures() []model.Resource {
 			"serviceAccount": "workstations@demo-project.iam.gserviceaccount.com", "publicIp": "off", "shieldedVM": "secure boot, vTPM, integrity monitoring", "allowedPorts": "22, 80, 1024-65535", "idleTimeout": "20m0s",
 			"runningTimeout": "12h0m0s", "persistentDirectories": "/home 200 GB pd-balanced, RETAIN", "replicaZones": "us-central1-a, us-central1-b"})
 	config.Facets = []model.Facet{{ID: model.FacetWorkstations, Label: "Workstations", Inline: true}}
-	config.Lists = []model.List{{ID: "env", Label: "Environment", Items: []string{"GOPROXY=https://proxy.golang.org", "TEAM=platform"}}}
+	config.Lists = []model.List{{ID: "env", Label: "Environment", Items: []string{"GOPROXY", "TEAM"}}}
 	config = under(extra(ordered(config, "displayName", "machineType", "pool", "bootDisk", "accelerators", "boostConfigs", "image",
 		"serviceAccount", "publicIp", "ssh", "tcpConnections", "allowedPorts", "shieldedVM", "confidentialVM",
 		"nestedVirtualization", "auditAgent", "idleTimeout", "idleAction", "runningTimeout", "persistentDirectories",
@@ -212,7 +212,7 @@ func workstationFixtures() []model.Resource {
 			md["vm"] = "us-central1-a/workstations-" + name
 		}
 		r := res(configID+"/workstations/"+name, name, model.ServiceWorkstation, "projects/demo-project", "us-central1", st, "", md)
-		r.Lists = []model.List{{ID: "env", Label: "Environment", Items: []string{"EDITOR=vim"}}}
+		r.Lists = []model.List{{ID: "env", Label: "Environment", Items: []string{"EDITOR"}}}
 		r = ordered(r, "displayName", "host", "vm", "started", "persistentDirectories", "source", "encryption", "updated")
 		return under(extra(r, state, "2025-04-03T08:00:00Z", map[string]string{"owner": name}), configID, model.FacetWorkstations)
 	}
