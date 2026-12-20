@@ -1,15 +1,19 @@
 package search
 
 import (
-	"strings"
 	"unicode/utf8"
 
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/tensleyconsulting/seiner/internal/model"
 	"github.com/tensleyconsulting/seiner/internal/ui/keys"
 	"github.com/tensleyconsulting/seiner/internal/ui/styles"
 )
+
+// maxQueryRunes caps the search query length so pasting a huge buffer cannot
+// stall rendering or repeated catalog filtering.
+const maxQueryRunes = 512
 
 // Model is a local filter prompt. It never triggers network I/O.
 type Model struct {
@@ -54,28 +58,48 @@ func (m *Model) Handle(msg tea.KeyPressMsg) (consumed bool) {
 	case key.Matches(msg, m.keys.ClearLine):
 		m.Query = ""
 	case msg.Code == tea.KeySpace:
-		m.Query += " "
+		m.appendQuery(" ")
 	default:
-		m.Query += msg.Text
+		m.appendQuery(msg.Text)
 	}
 	return true
 }
 
-// Paste appends pasted text to an active query, with line breaks and tabs
-// as spaces since the query is one line. It reports whether it consumed
-// the paste.
+// Paste appends sanitized pasted text to an active query, collapsing line
+// breaks and tabs to spaces and capping total length. It reports whether it
+// consumed the paste.
 func (m *Model) Paste(s string) bool {
 	if !m.Active {
 		return false
 	}
-	m.Query += strings.Map(func(r rune) rune {
-		switch r {
-		case '\r', '\n', '\t':
-			return ' '
-		}
-		return r
-	}, s)
+	m.appendQuery(s)
 	return true
+}
+
+func (m *Model) appendQuery(s string) {
+	s = model.CleanLine(s)
+	if s == "" {
+		return
+	}
+	rem := maxQueryRunes - utf8.RuneCountInString(m.Query)
+	if rem <= 0 {
+		return
+	}
+	if utf8.RuneCountInString(s) > rem {
+		s = takeRunes(s, rem)
+	}
+	m.Query += s
+}
+
+func takeRunes(s string, n int) string {
+	count := 0
+	for i := range s {
+		if count == n {
+			return s[:i]
+		}
+		count++
+	}
+	return s
 }
 
 // View renders the prompt on one row. A query wider than width shows its

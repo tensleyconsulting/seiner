@@ -69,7 +69,7 @@ func (m *Model) applyReopened(msg reopenedMsg) tea.Cmd {
 		case msg.ident.Err != nil:
 			m.status.SetFlash(msg.ident.Banner())
 		case msg.ident.Notice != "":
-			m.status.SetFlash(msg.ident.Notice)
+			m.status.SetFlash(model.CleanLine(msg.ident.Notice))
 		}
 		m.syncLayout()
 		return nil
@@ -86,7 +86,7 @@ func (m *Model) applyReopened(msg reopenedMsg) tea.Cmd {
 		m.scope = startScope(m.cfg)
 		m.tree = m.scope
 		m.revealPath(m.scope.ID)
-		m.status.Project = m.scope.Name
+		m.status.Project = model.CleanLine(m.scope.Name)
 	}
 	m.logf(messages.Info, "Signed in as %s", msg.ident.DisplayAccount())
 	m.status.SetFlash("signed in as " + msg.ident.DisplayAccount())

@@ -1127,3 +1127,78 @@ func TestConsoleURL(t *testing.T) {
 		})
 	}
 }
+
+func TestConsoleURLSanitization(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name string
+		r    Resource
+		want string
+	}{
+		{
+			name: "gcs object escapes query fragment and dot-dot",
+			r: Resource{
+				ID:       "projects/demo-project/buckets/my-bucket/objects/a/../b?x=1#frag",
+				Name:     "a/../b?x=1#frag",
+				Service:  ServiceCloudStorage,
+				ScopeID:  "projects/demo-project",
+				ParentID: "projects/demo-project/buckets/my-bucket",
+				FacetID:  FacetObjects,
+			},
+			want: "https://console.cloud.google.com/storage/browser/_details/my-bucket/a/%2E%2E/b%3Fx=1%23frag?project=demo-project",
+		},
+		{
+			name: "vulnerability rejects untrusted host",
+			r: Resource{
+				ID:       "projects/demo-project/occurrences/o1",
+				Name:     "CVE-1",
+				Service:  ServiceVulnerability,
+				ScopeID:  "projects/demo-project",
+				Metadata: map[string]string{MetaArtifactImage: "evil.com/demo-project/repo/img@sha256:abc"},
+			},
+			want: "https://console.cloud.google.com/artifacts?project=demo-project",
+		},
+		{
+			name: "vulnerability rejects userinfo host spoofing",
+			r: Resource{
+				ID:       "projects/demo-project/occurrences/o2",
+				Name:     "CVE-2",
+				Service:  ServiceVulnerability,
+				ScopeID:  "projects/demo-project",
+				Metadata: map[string]string{MetaArtifactImage: "evil.com@us-docker.pkg.dev/p/r/i"},
+			},
+			want: "https://console.cloud.google.com/artifacts?project=demo-project",
+		},
+		{
+			name: "vulnerability allows gcr.io and escapes path",
+			r: Resource{
+				ID:       "projects/demo-project/occurrences/o3",
+				Name:     "CVE-3",
+				Service:  ServiceVulnerability,
+				ScopeID:  "projects/demo-project",
+				Metadata: map[string]string{MetaArtifactImage: "us.gcr.io/demo-project/app?x=1#y"},
+			},
+			want: "https://us.gcr.io/demo-project/app%3Fx=1%23y",
+		},
+		{
+			name: "artifact rejects spoofed location host",
+			r: Resource{
+				ID:       "projects/demo-project/locations/evil.com#/repositories/app",
+				Name:     "app",
+				Service:  ServiceArtifactRegistry,
+				ScopeID:  "projects/demo-project",
+				Location: "evil.com#",
+				Metadata: map[string]string{MetaArtifactFormat: "DOCKER"},
+			},
+			want: "https://console.cloud.google.com/artifacts?project=demo-project",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if got := tc.r.ConsoleURL(); got != tc.want {
+				t.Errorf("ConsoleURL() = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}

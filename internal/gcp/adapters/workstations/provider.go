@@ -286,7 +286,7 @@ func configResource(project string, c Config) model.Resource {
 			"replicaZones", "encryption", "maxUsable", "condition", "updated"),
 		Facets: configFacets,
 	}
-	if l, ok := envList(c.Env); ok {
+	if l, ok := envList(c.EnvKeys); ok {
 		r.Lists = []model.List{l}
 	}
 	if len(c.Boosts) > 0 {
@@ -323,7 +323,7 @@ func workstationResource(project string, w Workstation) model.Resource {
 		Fields:   model.FieldsOf(md, "displayName", "host", "vm", "started", "persistentDirectories", "source", "encryption", "updated"),
 		Facets:   []model.Facet{{ID: model.FacetPermissions, Label: "Permissions", Optional: true}},
 	}
-	if l, ok := envList(w.Env); ok {
+	if l, ok := envList(w.EnvKeys); ok {
 		r.Lists = []model.List{l}
 	}
 	return r
@@ -401,15 +401,13 @@ func workstationStatus(state string, reconciling bool) model.ResourceStatus {
 	return model.StatusUnknown
 }
 
-// envList is env as "KEY=value" lines sorted by key.
-func envList(env map[string]string) (model.List, bool) {
-	if len(env) == 0 {
+// envList renders environment variable names only (values are never shown).
+func envList(keys []string) (model.List, bool) {
+	if len(keys) == 0 {
 		return model.List{}, false
 	}
-	items := make([]string, 0, len(env))
-	for _, k := range slices.Sorted(maps.Keys(env)) {
-		items = append(items, k+"="+env[k])
-	}
+	items := slices.Clone(keys)
+	slices.Sort(items)
 	return model.List{ID: "env", Label: "Environment", Items: items}, true
 }
 

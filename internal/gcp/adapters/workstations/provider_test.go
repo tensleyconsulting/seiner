@@ -114,13 +114,13 @@ func sample() fakeAPI {
 		configs: map[string][]Config{
 			"dev": {{Name: "code", Cluster: "dev", Location: "us-central1", MachineType: "e2-standard-8", PoolSize: 2, PooledInstances: 1,
 				BootDiskGB: 50, NoPublicIP: true, IdleTimeout: "1200s", RunningTimeout: "43200s", Image: "code-oss:latest",
-				Accelerators: []string{"nvidia-tesla-t4 ×1"}, Env: map[string]string{"TEAM": "platform", "GOPROXY": "direct"},
+				Accelerators: []string{"nvidia-tesla-t4 ×1"}, EnvKeys: []string{"TEAM", "GOPROXY"},
 				Directories: []Directory{{MountPath: "/home", SizeGB: 200, DiskType: "pd-balanced", ReclaimPolicy: "RETAIN"}}}},
 		},
 		ws: map[string][]Workstation{
 			"dev/code": {
 				{Name: "alice", Config: "code", Cluster: "dev", Location: "us-central1", State: "STATE_RUNNING", Host: "alice.ws.example.com",
-					Env: map[string]string{"EDITOR": "vim"}, Started: created},
+					EnvKeys: []string{"EDITOR"}, Started: created},
 				{Name: "bob", Config: "code", Cluster: "dev", Location: "us-central1", State: "STATE_STOPPED"},
 			},
 		},
@@ -200,7 +200,7 @@ func TestMapping(t *testing.T) {
 	if !slices.Equal(keys, want) {
 		t.Fatalf("config fields %q\nwant %q", keys, want)
 	}
-	if env := c.List("env"); !slices.Equal(env, []string{"GOPROXY=direct", "TEAM=platform"}) {
+	if env := c.List("env"); !slices.Equal(env, []string{"GOPROXY", "TEAM"}) {
 		t.Fatalf("config env %q", env)
 	}
 
@@ -214,7 +214,7 @@ func TestMapping(t *testing.T) {
 		a.Metadata["host"] != "alice.ws.example.com" || a.Metadata["started"] != "2025-04-01 09:00 UTC" {
 		t.Fatalf("workstation %+v", a)
 	}
-	if env := a.List("env"); !slices.Equal(env, []string{"EDITOR=vim"}) {
+	if env := a.List("env"); !slices.Equal(env, []string{"EDITOR"}) {
 		t.Fatalf("workstation env %q", env)
 	}
 	if b := ws[1]; b.State != "STOPPED" || b.Status != "" {

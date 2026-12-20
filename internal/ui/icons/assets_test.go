@@ -174,3 +174,32 @@ func centre(t *testing.T, b []byte) (r, g, bl uint32) {
 	r, g, bl, _ = img.At(dx/2, dy/2).RGBA()
 	return r, g, bl
 }
+
+func TestCustomIconsRejectsExternalSymlinkAndOversizedSVG(t *testing.T) {
+	t.Parallel()
+	outside := t.TempDir()
+	red := []byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect width="24" height="24" fill="#FF0000"/></svg>`)
+	extSVG := filepath.Join(outside, "external.svg")
+	if err := os.WriteFile(extSVG, red, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	dir := t.TempDir()
+	if err := os.Symlink(extSVG, filepath.Join(dir, string(model.ServiceGKE)+".svg")); err != nil {
+		t.Fatal(err)
+	}
+	bigSVG := filepath.Join(dir, string(model.ServiceCloudStorage)+".svg")
+	if err := os.WriteFile(bigSVG, red, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Truncate(bigSVG, maxSVGFile+1); err != nil {
+		t.Fatal(err)
+	}
+
+	got, builtin := loadPNGs(dir), loadPNGs("")
+	for _, svc := range []model.ServiceType{model.ServiceGKE, model.ServiceCloudStorage} {
+		if !bytes.Equal(got[svc], builtin[svc]) {
+			t.Errorf("%s: expected fallback to built-in icon", svc)
+		}
+	}
+}

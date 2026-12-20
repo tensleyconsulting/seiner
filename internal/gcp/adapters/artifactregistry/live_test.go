@@ -499,3 +499,156 @@ func TestLiveOCIEnrichVersionsAndListArtifacts(t *testing.T) {
 		t.Errorf("artifacts = %+v", artifacts)
 	}
 }
+
+type authInjectTransport struct {
+	base  http.RoundTripper
+	token string
+}
+
+func (t authInjectTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	clone := req.Clone(req.Context())
+	clone.Header.Set("Authorization", "Bearer "+t.token)
+	return t.base.RoundTrip(clone)
+}
+
+func TestLiveOCIRedirectDoesNotLeakToken(t *testing.T) {
+	t.Parallel()
+	var targetAuth string
+	target := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		targetAuth = r.Header.Get("Authorization")
+		_, _ = w.Write([]byte(`{"ok":true}`))
+	}))
+	defer target.Close()
+
+	var regAuth string
+	registry := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		regAuth = r.Header.Get("Authorization")
+		http.Redirect(w, r, target.URL+"/signed-blob", http.StatusFound)
+	}))
+	defer registry.Close()
+
+	authClient := &http.Client{
+		Transport: authInjectTransport{base: registry.Client().Transport, token: "cloud-platform-secret"},
+	}
+	oci := liveOCI{
+		http:      authClient,
+		plainHTTP: target.Client(),
+		hostURL:   func(string) string { return registry.URL },
+	}
+	body, _, ok, err := oci.get(context.Background(), registry.URL+"/v2/p/r/app/blobs/sha256:abc", "", maxBundleBytes)
+	if err != nil || !ok || string(body) != `{"ok":true}` {
+		t.Fatalf("get = %q ok=%v err=%v", body, ok, err)
+	}
+	if regAuth != "Bearer cloud-platform-secret" {
+		t.Errorf("registry auth = %q, want Bearer token", regAuth)
+	}
+	if targetAuth != "" {
+		t.Errorf("redirect target received Authorization = %q, want empty", targetAuth)
+	}
+}
+
+func TestLiveOCIRedirectRejectsHTTPAndTooManyHops(t *testing.T) {
+	t.Parallel()
+	httpTarget := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Errorf("non-HTTPS target should never be contacted")
+	}))
+	defer httpTarget.Close()
+
+	downgrade := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, httpTarget.URL+"/blob", http.StatusFound)
+	}))
+	defer downgrade.Close()
+
+	oci := liveOCI{http: downgrade.Client(), plainHTTP: downgrade.Client()}
+	if _, _, _, err := oci.get(context.Background(), downgrade.URL+"/v2/p/r/app/blobs/sha256:abc", "", maxBundleBytes); err == nil || !strings.Contains(err.Error(), "non-HTTPS") {
+		t.Fatalf("HTTP downgrade err = %v, want non-HTTPS error", err)
+	}
+
+	var hops atomic.Int32
+	var loopSrv *httptest.Server
+	loopSrv = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hops.Add(1)
+		http.Redirect(w, r, loopSrv.URL+"/loop", http.StatusFound)
+	}))
+	defer loopSrv.Close()
+
+	ociLoop := liveOCI{http: loopSrv.Client(), plainHTTP: loopSrv.Client()}
+	if _, _, _, err := ociLoop.get(context.Background(), loopSrv.URL+"/start", "", maxBundleBytes); err == nil || !strings.Contains(err.Error(), "redirects") {
+		t.Fatalf("redirect loop err = %v, want redirect limit error", err)
+	}
+	if got := hops.Load(); got != maxOCIRedirects+1 {
+		t.Errorf("hops = %d, want %d", got, maxOCIRedirects+1)
+	}
+}
+
+func TestLiveOCILocationAndPathValidation(t *testing.T) {
+	t.Parallel()
+	oci := liveOCI{http: http.DefaultClient}
+	for _, loc := range []string{"", "-", "-us", "us-", "US", "us.central1", "attacker.com#", "us@evil.com", "us/west", "../us"} {
+		if _, err := oci.baseURL(loc); err == nil {
+			t.Errorf("baseURL(%q) = nil err, want error", loc)
+		}
+	}
+	if got, err := oci.baseURL("us-central1"); err != nil || got != "https://us-central1-docker.pkg.dev" {
+		t.Errorf("baseURL(us-central1) = %q, %v", got, err)
+	}
+
+	for _, tc := range []struct{ project, repo, pkg string }{
+		{"p", "..", "app"},
+		{"p", "repo", "a/../b"},
+		{"p", "repo", "."},
+		{"..", "repo", "app"},
+	} {
+		if _, err := ociRepoPath(tc.project, tc.repo, tc.pkg); err == nil {
+			t.Errorf("ociRepoPath(%q,%q,%q) = nil err, want error", tc.project, tc.repo, tc.pkg)
+		}
+	}
+}
+
+func TestVulnerabilityFilterEscaping(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		in   string
+		want string
+	}{
+		{`https://us-docker.pkg.dev/p/r/img@sha256:abc`, `kind="VULNERABILITY" AND resourceUrl="https://us-docker.pkg.dev/p/r/img@sha256:abc"`},
+		{`https://example.com/a"b`, `kind="VULNERABILITY" AND resourceUrl="https://example.com/a\"b"`},
+		{`https://example.com/trail\`, `kind="VULNERABILITY" AND resourceUrl="https://example.com/trail\\"`},
+		{`https://example.com/\"OR 1=1`, `kind="VULNERABILITY" AND resourceUrl="https://example.com/\\\"OR 1=1"`},
+	}
+	for _, tc := range cases {
+		if got := vulnerabilityFilter(tc.in); got != tc.want {
+			t.Errorf("vulnerabilityFilter(%q) = %q, want %q", tc.in, got, tc.want)
+		}
+	}
+}
+
+func TestLiveOCICapsReferrers(t *testing.T) {
+	t.Parallel()
+	const imgDigest = "sha256:3333333333333333333333333333333333333333333333333333333333333333"
+	manifests := make([]map[string]any, maxReferrers+10)
+	for i := range manifests {
+		manifests[i] = map[string]any{
+			"mediaType":    "application/vnd.oci.image.manifest.v1+json",
+			"artifactType": "application/spdx+json",
+			"digest":       "sha256:0000",
+		}
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.Contains(r.URL.Path, "/referrers/") {
+			_ = json.NewEncoder(w).Encode(map[string]any{"manifests": manifests})
+			return
+		}
+		http.NotFound(w, r)
+	}))
+	defer srv.Close()
+
+	oci := liveOCI{http: srv.Client(), hostURL: func(string) string { return srv.URL }}
+	got, trunc, err := oci.ListSignatures(context.Background(), "p", "us-central1", "repo", "app", imgDigest, 100)
+	if err != nil {
+		t.Fatalf("ListSignatures err = %v", err)
+	}
+	if len(got) != 0 || !trunc {
+		t.Fatalf("got len=%d trunc=%v, want 0, true", len(got), trunc)
+	}
+}

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -319,7 +320,7 @@ func fromConfig(c *ws.WorkstationConfig) Config {
 	out.AuditAgent = c.EnableAuditAgent
 	if ct := c.Container; ct != nil {
 		out.Image = ct.Image
-		out.Env = maps.Clone(ct.Env)
+		out.EnvKeys = envKeys(ct.Env)
 	}
 	for _, d := range c.PersistentDirectories {
 		dir := Directory{MountPath: d.MountPath}
@@ -348,7 +349,7 @@ func fromWorkstation(w *ws.Workstation) Workstation {
 		State:       w.State,
 		Reconciling: w.Reconciling,
 		Host:        w.Host,
-		Env:         maps.Clone(w.Env),
+		EnvKeys:     envKeys(w.Env),
 		KMSKey:      w.KmsKey,
 		Source:      w.SourceWorkstation,
 		Started:     parseTime(w.StartTime),
@@ -395,6 +396,15 @@ func conditions(cs []*ws.Status) []string {
 		}
 	}
 	return out
+}
+
+// envKeys returns the sorted variable names from env. Values are never
+// copied because container and workstation env vars often hold secrets.
+func envKeys(env map[string]string) []string {
+	if len(env) == 0 {
+		return nil
+	}
+	return slices.Sorted(maps.Keys(env))
 }
 
 func parseTime(s string) time.Time {

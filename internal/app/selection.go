@@ -10,12 +10,12 @@ import (
 // scopeName is the display name of a CRM scope id, or the id itself.
 func (m Model) scopeName(id string) string {
 	if n, ok := m.tree.Find(id); ok && n.Name != "" {
-		return n.Name
+		return model.CleanLine(n.Name)
 	}
 	if id == m.scope.ID && m.scope.Name != "" {
-		return m.scope.Name
+		return model.CleanLine(m.scope.Name)
 	}
-	return id
+	return model.CleanLine(id)
 }
 
 func (m *Model) syncDetails() {
@@ -148,7 +148,7 @@ func (m Model) crumbScope() string {
 // projects/{id} first, as FindScope does.
 func (m Model) crumbFor(id string) string {
 	if m.tree.ID == "" {
-		return id
+		return model.CleanLine(id)
 	}
 	if path := m.tree.PathTo(model.ProjectScope(id)); len(path) > 0 {
 		return model.Breadcrumb(path)
@@ -159,9 +159,9 @@ func (m Model) crumbFor(id string) string {
 		}
 	}
 	if m.scope.Name != "" {
-		return m.scope.Name
+		return model.CleanLine(m.scope.Name)
 	}
-	return id
+	return model.CleanLine(id)
 }
 
 // selectedID is the header's ID line: the selected resource's ID or, on a

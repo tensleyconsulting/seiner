@@ -198,6 +198,9 @@ func Load(args []string) (Config, error) {
 	if cfg.Project == "" && cfg.Demo {
 		cfg.Project = demoProject
 	}
+	if cfg.Impersonate, err = parseImpersonate(cfg.Impersonate); err != nil {
+		return Config{}, err
+	}
 	if cfg.AWLocations, err = parseLocations(awLocations); err != nil {
 		return Config{}, err
 	}
@@ -242,18 +245,83 @@ func parseLocations(s string) ([]string, error) {
 }
 
 // parseResource checks a project, folder, or organization resource name:
-// projects/ID, folders/ID, or organizations/ID. A project id may be
-// domain-scoped (example.com:my-proj).
+// projects/ID, folders/ID, or organizations/ID. Folder and organization IDs
+// are numeric; a project ID may be domain-scoped (example.com:my-proj).
 func parseResource(s string) (string, error) {
 	s = strings.TrimSpace(s)
-	coll, id, _ := strings.Cut(s, "/")
-	switch coll {
-	case "projects", "folders", "organizations":
-	default:
-		id = ""
-	}
-	if id == "" || strings.Trim(id, "abcdefghijklmnopqrstuvwxyz0123456789-.:") != "" {
+	coll, id, ok := strings.Cut(s, "/")
+	if !ok || id == "" {
 		return "", fmt.Errorf("invalid initial resource %q (want projects/ID, folders/ID, or organizations/ID)", s)
+	}
+	switch coll {
+	case "folders", "organizations":
+		if !isDigits(id) {
+			return "", fmt.Errorf("invalid initial resource %q (want numeric %s/ID)", s, coll)
+		}
+	case "projects":
+		if !validProjectID(id) {
+			return "", fmt.Errorf("invalid initial resource %q (want projects/ID)", s)
+		}
+	default:
+		return "", fmt.Errorf("invalid initial resource %q (want projects/ID, folders/ID, or organizations/ID)", s)
+	}
+	return s, nil
+}
+
+func isDigits(s string) bool {
+	if s == "" {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		if s[i] < '0' || s[i] > '9' {
+			return false
+		}
+	}
+	return true
+}
+
+func validProjectID(id string) bool {
+	if id == "" || id == "." || id == ".." || strings.Contains(id, "..") {
+		return false
+	}
+	proj := id
+	if domain, rest, hasColon := strings.Cut(id, ":"); hasColon {
+		if domain == "" || rest == "" || strings.Contains(rest, ":") {
+			return false
+		}
+		if strings.HasPrefix(domain, ".") || strings.HasSuffix(domain, ".") ||
+			strings.HasPrefix(domain, "-") || strings.HasSuffix(domain, "-") ||
+			strings.Trim(domain, "abcdefghijklmnopqrstuvwxyz0123456789.-") != "" {
+			return false
+		}
+		proj = rest
+	}
+	if proj == "" || strings.HasPrefix(proj, "-") || strings.HasSuffix(proj, "-") {
+		return false
+	}
+	return strings.Trim(proj, "abcdefghijklmnopqrstuvwxyz0123456789-") == ""
+}
+
+// parseImpersonate validates an optional service account email for
+// impersonation, rejecting path/URL metacharacters, whitespace, and ASCII
+// control characters.
+func parseImpersonate(s string) (string, error) {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return "", nil
+	}
+	if strings.ContainsAny(s, "/?#\\ \t\r\n") {
+		return "", fmt.Errorf("invalid --impersonate %q (want a service account email)", s)
+	}
+	for _, r := range s {
+		if r < 0x20 || r == 0x7f {
+			return "", fmt.Errorf("invalid --impersonate %q (want a service account email)", s)
+		}
+	}
+	local, domain, ok := strings.Cut(s, "@")
+	if !ok || local == "" || domain == "" || strings.Contains(domain, "@") || !strings.Contains(domain, ".") ||
+		strings.HasPrefix(domain, ".") || strings.HasSuffix(domain, ".") {
+		return "", fmt.Errorf("invalid --impersonate %q (want a service account email)", s)
 	}
 	return s, nil
 }

@@ -1,6 +1,7 @@
 package app
 
 import (
+	"fmt"
 	"log/slog"
 
 	"charm.land/bubbles/v2/key"
@@ -11,6 +12,10 @@ import (
 	"github.com/tensleyconsulting/seiner/internal/ui/messages"
 	"github.com/tensleyconsulting/seiner/internal/ui/resources"
 )
+
+// maxClipboardBytes caps raw OSC 52 clipboard payloads. Many terminals and
+// tmux drop or stall on sequences past ~100 KiB (~75 KiB raw after base64).
+const maxClipboardBytes = 64 << 10
 
 func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if !m.intro.Done() {
@@ -190,10 +195,7 @@ func (m Model) copyConsoleURL() (Model, tea.Cmd) {
 		m.status.SetFlash("select a resource")
 		return m, nil
 	}
-	u := r.ConsoleURL()
-	m.status.SetFlash("copied console URL")
-	slog.Info("copied console url", "url", u, "resource", r.ID)
-	return m, tea.SetClipboard(u)
+	return m.copyToClipboard("console URL", r.ConsoleURL(), r.ID)
 }
 
 func (m Model) handleCopyKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
@@ -271,8 +273,17 @@ func (m Model) confirmCopy() (Model, tea.Cmd) {
 		slog.Warn("copy failed", "target", label, "err", err)
 		return m, nil
 	}
+	return m.copyToClipboard(label, text, m.copyRes.ID)
+}
+
+func (m Model) copyToClipboard(label, text, resourceID string) (Model, tea.Cmd) {
+	if len(text) > maxClipboardBytes {
+		m.status.SetFlash(fmt.Sprintf("%s too large to copy (%d KiB > %d KiB limit)", label, (len(text)+1023)/1024, maxClipboardBytes/1024))
+		slog.Warn("copy skipped: exceeds clipboard limit", "target", label, "bytes", len(text), "limit", maxClipboardBytes, "resource", resourceID)
+		return m, nil
+	}
 	m.status.SetFlash("copied " + label)
-	slog.Info("copied", "target", label, "bytes", len(text), "resource", m.copyRes.ID)
+	slog.Info("copied", "target", label, "bytes", len(text), "resource", resourceID)
 	return m, tea.SetClipboard(text)
 }
 

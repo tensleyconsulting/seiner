@@ -209,15 +209,31 @@ func (a lazyAPI) ListManagedInstances(ctx context.Context, project, zone, region
 
 var _ API = lazyAPI{}
 
+// maxListItems caps top-level Compute Engine list loops as a defensive memory bound.
+const maxListItems = 10000
+
+var errListLimit = errors.New("compute: defensive item cap reached")
+
+func ignoreListLimit(project, kind string, err error) error {
+	if errors.Is(err, errListLimit) {
+		slog.Warn("compute: list reached defensive item cap", "project", project, "kind", kind, "limit", maxListItems)
+		return nil
+	}
+	return err
+}
+
 func (a liveAPI) ListNetworks(ctx context.Context, project string) ([]Network, error) {
 	var out []Network
 	err := a.svc.Networks.List(project).Context(ctx).Pages(ctx, func(page *gce.NetworkList) error {
 		for _, n := range page.Items {
+			if len(out) >= maxListItems {
+				return errListLimit
+			}
 			out = append(out, fromNetwork(n))
 		}
 		return nil
 	})
-	return out, err
+	return out, ignoreListLimit(project, "networks", err)
 }
 
 func (a liveAPI) ListSubnets(ctx context.Context, project string) ([]Subnet, error) {
@@ -225,23 +241,29 @@ func (a liveAPI) ListSubnets(ctx context.Context, project string) ([]Subnet, err
 	err := a.svc.Subnetworks.AggregatedList(project).Context(ctx).Pages(ctx, func(page *gce.SubnetworkAggregatedList) error {
 		for _, scoped := range page.Items {
 			for _, s := range scoped.Subnetworks {
+				if len(out) >= maxListItems {
+					return errListLimit
+				}
 				out = append(out, fromSubnet(s))
 			}
 		}
 		return nil
 	})
-	return out, err
+	return out, ignoreListLimit(project, "subnetworks", err)
 }
 
 func (a liveAPI) ListFirewalls(ctx context.Context, project string) ([]Firewall, error) {
 	var out []Firewall
 	err := a.svc.Firewalls.List(project).Context(ctx).Pages(ctx, func(page *gce.FirewallList) error {
 		for _, f := range page.Items {
+			if len(out) >= maxListItems {
+				return errListLimit
+			}
 			out = append(out, fromFirewall(f))
 		}
 		return nil
 	})
-	return out, err
+	return out, ignoreListLimit(project, "firewalls", err)
 }
 
 func (a liveAPI) ListInstances(ctx context.Context, project string) ([]Instance, error) {
@@ -249,12 +271,15 @@ func (a liveAPI) ListInstances(ctx context.Context, project string) ([]Instance,
 	err := a.svc.Instances.AggregatedList(project).Context(ctx).Pages(ctx, func(page *gce.InstanceAggregatedList) error {
 		for _, scoped := range page.Items {
 			for _, inst := range scoped.Instances {
+				if len(out) >= maxListItems {
+					return errListLimit
+				}
 				out = append(out, fromInstance(inst))
 			}
 		}
 		return nil
 	})
-	return out, err
+	return out, ignoreListLimit(project, "instances", err)
 }
 
 func fromNetwork(n *gce.Network) Network {
@@ -430,12 +455,15 @@ func (a liveAPI) ListAddresses(ctx context.Context, project string) ([]Address, 
 	err := a.svc.Addresses.AggregatedList(project).Context(ctx).Pages(ctx, func(page *gce.AddressAggregatedList) error {
 		for _, scoped := range page.Items {
 			for _, ad := range scoped.Addresses {
+				if len(out) >= maxListItems {
+					return errListLimit
+				}
 				out = append(out, fromAddress(ad))
 			}
 		}
 		return nil
 	})
-	return out, err
+	return out, ignoreListLimit(project, "addresses", err)
 }
 
 func (a liveAPI) ListForwardingRules(ctx context.Context, project string) ([]ForwardingRule, error) {
@@ -443,12 +471,15 @@ func (a liveAPI) ListForwardingRules(ctx context.Context, project string) ([]For
 	err := a.svc.ForwardingRules.AggregatedList(project).Context(ctx).Pages(ctx, func(page *gce.ForwardingRuleAggregatedList) error {
 		for _, scoped := range page.Items {
 			for _, f := range scoped.ForwardingRules {
+				if len(out) >= maxListItems {
+					return errListLimit
+				}
 				out = append(out, fromForwardingRule(f))
 			}
 		}
 		return nil
 	})
-	return out, err
+	return out, ignoreListLimit(project, "forwardingRules", err)
 }
 
 func (a liveAPI) ListServiceAttachments(ctx context.Context, project string) ([]ServiceAttachment, error) {
@@ -456,12 +487,15 @@ func (a liveAPI) ListServiceAttachments(ctx context.Context, project string) ([]
 	err := a.svc.ServiceAttachments.AggregatedList(project).Context(ctx).Pages(ctx, func(page *gce.ServiceAttachmentAggregatedList) error {
 		for _, scoped := range page.Items {
 			for _, sa := range scoped.ServiceAttachments {
+				if len(out) >= maxListItems {
+					return errListLimit
+				}
 				out = append(out, fromServiceAttachment(sa))
 			}
 		}
 		return nil
 	})
-	return out, err
+	return out, ignoreListLimit(project, "serviceAttachments", err)
 }
 
 func fromAddress(a *gce.Address) Address {
@@ -586,12 +620,15 @@ func (a liveAPI) ListURLMaps(ctx context.Context, project string) ([]URLMap, err
 	err := a.svc.UrlMaps.AggregatedList(project).Context(ctx).Pages(ctx, func(page *gce.UrlMapsAggregatedList) error {
 		for _, scoped := range page.Items {
 			for _, m := range scoped.UrlMaps {
+				if len(out) >= maxListItems {
+					return errListLimit
+				}
 				out = append(out, fromURLMap(m))
 			}
 		}
 		return nil
 	})
-	return out, err
+	return out, ignoreListLimit(project, "urlMaps", err)
 }
 
 func (a liveAPI) ListBackendServices(ctx context.Context, project string) ([]BackendService, error) {
@@ -599,12 +636,15 @@ func (a liveAPI) ListBackendServices(ctx context.Context, project string) ([]Bac
 	err := a.svc.BackendServices.AggregatedList(project).Context(ctx).Pages(ctx, func(page *gce.BackendServiceAggregatedList) error {
 		for _, scoped := range page.Items {
 			for _, b := range scoped.BackendServices {
+				if len(out) >= maxListItems {
+					return errListLimit
+				}
 				out = append(out, fromBackendService(b))
 			}
 		}
 		return nil
 	})
-	return out, err
+	return out, ignoreListLimit(project, "backendServices", err)
 }
 
 // ListTargetProxies reads every proxy kind. HTTP, HTTPS, and TCP proxies
@@ -616,7 +656,7 @@ func (a liveAPI) ListTargetProxies(ctx context.Context, project string) ([]Targe
 	var out []TargetProxy
 	var errs []error
 	note := func(kind string, err error) {
-		if err != nil {
+		if err = ignoreListLimit(project, kind, err); err != nil {
 			slog.Warn("compute: target proxies unavailable", "project", project, "kind", kind, "err", err)
 			errs = append(errs, err)
 		}
@@ -624,6 +664,9 @@ func (a liveAPI) ListTargetProxies(ctx context.Context, project string) ([]Targe
 	note("targetHttpProxies", a.svc.TargetHttpProxies.AggregatedList(project).Context(ctx).Pages(ctx, func(page *gce.TargetHttpProxyAggregatedList) error {
 		for _, scoped := range page.Items {
 			for _, p := range scoped.TargetHttpProxies {
+				if len(out) >= maxListItems {
+					return errListLimit
+				}
 				out = append(out, TargetProxy{Kind: "targetHttpProxies", Name: p.Name, Region: lastSeg(p.Region), URLMapRef: refOf(p.UrlMap)})
 			}
 		}
@@ -632,6 +675,9 @@ func (a liveAPI) ListTargetProxies(ctx context.Context, project string) ([]Targe
 	note("targetHttpsProxies", a.svc.TargetHttpsProxies.AggregatedList(project).Context(ctx).Pages(ctx, func(page *gce.TargetHttpsProxyAggregatedList) error {
 		for _, scoped := range page.Items {
 			for _, p := range scoped.TargetHttpsProxies {
+				if len(out) >= maxListItems {
+					return errListLimit
+				}
 				out = append(out, TargetProxy{Kind: "targetHttpsProxies", Name: p.Name, Region: lastSeg(p.Region), URLMapRef: refOf(p.UrlMap),
 					Certificates: lastSegs(p.SslCertificates), SSLPolicy: lastSeg(p.SslPolicy), CertificateMap: lastSeg(p.CertificateMap)})
 			}
@@ -641,6 +687,9 @@ func (a liveAPI) ListTargetProxies(ctx context.Context, project string) ([]Targe
 	note("targetTcpProxies", a.svc.TargetTcpProxies.AggregatedList(project).Context(ctx).Pages(ctx, func(page *gce.TargetTcpProxyAggregatedList) error {
 		for _, scoped := range page.Items {
 			for _, p := range scoped.TargetTcpProxies {
+				if len(out) >= maxListItems {
+					return errListLimit
+				}
 				out = append(out, TargetProxy{Kind: "targetTcpProxies", Name: p.Name, Region: lastSeg(p.Region), ServiceRef: refOf(p.Service)})
 			}
 		}
@@ -648,6 +697,9 @@ func (a liveAPI) ListTargetProxies(ctx context.Context, project string) ([]Targe
 	}))
 	note("targetSslProxies", a.svc.TargetSslProxies.List(project).Context(ctx).Pages(ctx, func(page *gce.TargetSslProxyList) error {
 		for _, p := range page.Items {
+			if len(out) >= maxListItems {
+				return errListLimit
+			}
 			out = append(out, TargetProxy{Kind: "targetSslProxies", Name: p.Name, ServiceRef: refOf(p.Service),
 				Certificates: lastSegs(p.SslCertificates), SSLPolicy: lastSeg(p.SslPolicy)})
 		}
@@ -655,6 +707,9 @@ func (a liveAPI) ListTargetProxies(ctx context.Context, project string) ([]Targe
 	}))
 	note("targetGrpcProxies", a.svc.TargetGrpcProxies.List(project).Context(ctx).Pages(ctx, func(page *gce.TargetGrpcProxyList) error {
 		for _, p := range page.Items {
+			if len(out) >= maxListItems {
+				return errListLimit
+			}
 			out = append(out, TargetProxy{Kind: "targetGrpcProxies", Name: p.Name, URLMapRef: refOf(p.UrlMap)})
 		}
 		return nil
@@ -673,12 +728,15 @@ func (a liveAPI) ListHealthChecks(ctx context.Context, project string) ([]Health
 	err := a.svc.HealthChecks.AggregatedList(project).Context(ctx).Pages(ctx, func(page *gce.HealthChecksAggregatedList) error {
 		for _, scoped := range page.Items {
 			for _, h := range scoped.HealthChecks {
+				if len(out) >= maxListItems {
+					return errListLimit
+				}
 				out = append(out, fromHealthCheck(h))
 			}
 		}
 		return nil
 	})
-	return out, err
+	return out, ignoreListLimit(project, "healthChecks", err)
 }
 
 func (a liveAPI) ListSecurityPolicies(ctx context.Context, project string) ([]SecurityPolicy, error) {
@@ -686,12 +744,15 @@ func (a liveAPI) ListSecurityPolicies(ctx context.Context, project string) ([]Se
 	err := a.svc.SecurityPolicies.AggregatedList(project).Context(ctx).Pages(ctx, func(page *gce.SecurityPoliciesAggregatedList) error {
 		for _, scoped := range page.Items {
 			for _, p := range scoped.SecurityPolicies {
+				if len(out) >= maxListItems {
+					return errListLimit
+				}
 				out = append(out, fromSecurityPolicy(p))
 			}
 		}
 		return nil
 	})
-	return out, err
+	return out, ignoreListLimit(project, "securityPolicies", err)
 }
 
 func (a liveAPI) ListSSLPolicies(ctx context.Context, project string) ([]SSLPolicy, error) {
@@ -699,12 +760,15 @@ func (a liveAPI) ListSSLPolicies(ctx context.Context, project string) ([]SSLPoli
 	err := a.svc.SslPolicies.AggregatedList(project).Context(ctx).Pages(ctx, func(page *gce.SslPoliciesAggregatedList) error {
 		for _, scoped := range page.Items {
 			for _, p := range scoped.SslPolicies {
+				if len(out) >= maxListItems {
+					return errListLimit
+				}
 				out = append(out, fromSSLPolicy(p))
 			}
 		}
 		return nil
 	})
-	return out, err
+	return out, ignoreListLimit(project, "sslPolicies", err)
 }
 
 func fromSSLPolicy(p *gce.SslPolicy) SSLPolicy {
@@ -923,12 +987,15 @@ func (a liveAPI) ListDisks(ctx context.Context, project string) ([]Disk, error) 
 	err := a.svc.Disks.AggregatedList(project).Context(ctx).Pages(ctx, func(page *gce.DiskAggregatedList) error {
 		for _, scoped := range page.Items {
 			for _, d := range scoped.Disks {
+				if len(out) >= maxListItems {
+					return errListLimit
+				}
 				out = append(out, fromDisk(d))
 			}
 		}
 		return nil
 	})
-	return out, err
+	return out, ignoreListLimit(project, "disks", err)
 }
 
 func (a liveAPI) ListInstanceTemplates(ctx context.Context, project string) ([]InstanceTemplate, error) {
@@ -936,12 +1003,15 @@ func (a liveAPI) ListInstanceTemplates(ctx context.Context, project string) ([]I
 	err := a.svc.InstanceTemplates.AggregatedList(project).Context(ctx).Pages(ctx, func(page *gce.InstanceTemplateAggregatedList) error {
 		for _, scoped := range page.Items {
 			for _, t := range scoped.InstanceTemplates {
+				if len(out) >= maxListItems {
+					return errListLimit
+				}
 				out = append(out, fromInstanceTemplate(t))
 			}
 		}
 		return nil
 	})
-	return out, err
+	return out, ignoreListLimit(project, "instanceTemplates", err)
 }
 
 // ListInstanceGroups lists every group, then the project's autoscalers to
@@ -955,12 +1025,16 @@ func (a liveAPI) ListInstanceGroups(ctx context.Context, project string) ([]Inst
 	err := a.svc.InstanceGroupManagers.AggregatedList(project).Context(ctx).Pages(ctx, func(page *gce.InstanceGroupManagerAggregatedList) error {
 		for _, scoped := range page.Items {
 			for _, g := range scoped.InstanceGroupManagers {
+				if len(out) >= maxListItems {
+					return errListLimit
+				}
 				out = append(out, fromInstanceGroup(g))
 				links = append(links, display.RelLink(g.SelfLink))
 			}
 		}
 		return nil
 	})
+	err = ignoreListLimit(project, "instanceGroupManagers", err)
 	// Status.Autoscaler names a group's autoscaler, so the autoscaler list
 	// is skipped when no group has one.
 	if err != nil || !slices.ContainsFunc(out, func(g InstanceGroup) bool { return g.Autoscaler != "" }) {
@@ -970,6 +1044,9 @@ func (a liveAPI) ListInstanceGroups(ctx context.Context, project string) ([]Inst
 	err = a.svc.Autoscalers.AggregatedList(project).Context(ctx).Pages(ctx, func(page *gce.AutoscalerAggregatedList) error {
 		for _, scoped := range page.Items {
 			for _, as := range scoped.Autoscalers {
+				if len(scalers) >= maxListItems {
+					return errListLimit
+				}
 				if as != nil {
 					scalers[display.RelLink(as.Target)] = as
 				}
@@ -977,6 +1054,7 @@ func (a liveAPI) ListInstanceGroups(ctx context.Context, project string) ([]Inst
 		}
 		return nil
 	})
+	err = ignoreListLimit(project, "autoscalers", err)
 	if err != nil {
 		if ctxErr := ctx.Err(); ctxErr != nil {
 			return nil, ctxErr
@@ -1096,11 +1174,14 @@ func (a liveAPI) ListRoutes(ctx context.Context, project string) ([]Route, error
 	var out []Route
 	err := a.svc.Routes.List(project).Context(ctx).Pages(ctx, func(page *gce.RouteList) error {
 		for _, r := range page.Items {
+			if len(out) >= maxListItems {
+				return errListLimit
+			}
 			out = append(out, fromRoute(r))
 		}
 		return nil
 	})
-	return out, err
+	return out, ignoreListLimit(project, "routes", err)
 }
 
 func (a liveAPI) ListRouters(ctx context.Context, project string) ([]Router, error) {
@@ -1108,12 +1189,15 @@ func (a liveAPI) ListRouters(ctx context.Context, project string) ([]Router, err
 	err := a.svc.Routers.AggregatedList(project).Context(ctx).Pages(ctx, func(page *gce.RouterAggregatedList) error {
 		for _, scoped := range page.Items {
 			for _, r := range scoped.Routers {
+				if len(out) >= maxListItems {
+					return errListLimit
+				}
 				out = append(out, fromRouter(r))
 			}
 		}
 		return nil
 	})
-	return out, err
+	return out, ignoreListLimit(project, "routers", err)
 }
 
 func (a liveAPI) GetRouter(ctx context.Context, project, region, name string) (Router, error) {

@@ -146,7 +146,7 @@ func New(cfg config.Config, version string, src model.Catalog, ident model.Ident
 		search:   search.New(km),
 		details:  details.New(renderer, km),
 		messages: messages.New(),
-		status:   status.New(startScope(cfg).Name, ident.DisplayAccount(), renderer.Name(), caps.KittyGraphics, km),
+		status:   status.New(model.CleanLine(startScope(cfg).Name), ident.DisplayAccount(), renderer.Name(), caps.KittyGraphics, km),
 		identity: ident,
 		outline:  newOutline(),
 	}
@@ -327,7 +327,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			slog.Warn("hierarchy incomplete", "err", msg.err)
 			m.hierFailed = true
 			if !m.noteAuth(pe) {
-				m.logf(messages.Warn, "Resource hierarchy may be incomplete: %s; refresh to retry", pe.Message)
+				pe.Partial = false
+				m.logf(messages.Warn, "Resource hierarchy may be incomplete: %s; refresh to retry", pe.Summary())
 			}
 			m.applyHierarchy(msg.root)
 			cmd := m.loadPath(m.pathToID(m.scope.ID), true)
@@ -343,7 +344,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if pe.Kind == model.ErrKindPermissionDenied {
 				m.status.SetFlash(pe.Error())
 			}
-			m.logf(messages.Warn, "Resource hierarchy unavailable: %v", msg.err)
+			m.logf(messages.Warn, "Resource hierarchy unavailable: %s", model.CleanLine(msg.err.Error()))
 			return m, nil
 		}
 		if m.hierFailed {
@@ -525,7 +526,7 @@ func (m Model) banners() []string {
 		b := m.identity.RejectedBanner(m.authErr.Summary())
 		out = append(out, styles.Banner().Width(m.width).Render(text.Truncate(b, m.width-2)))
 	}
-	if n := m.identity.Notice; n != "" {
+	if n := model.CleanLine(m.identity.Notice); n != "" {
 		out = append(out, styles.Notice().Width(m.width).Render(text.Truncate(n, m.width-2)))
 	}
 	return out

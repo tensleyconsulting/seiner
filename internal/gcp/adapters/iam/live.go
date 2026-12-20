@@ -3,6 +3,7 @@ package iam
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"path"
 	"slices"
 	"strings"
@@ -179,6 +180,9 @@ type liveAdmin struct {
 	client *admin.IamClient
 }
 
+// maxIAMItems caps top-level IAM list loops as a defensive memory bound.
+const maxIAMItems = 10000
+
 func (a liveAdmin) ListServiceAccounts(ctx context.Context, project string) ([]ServiceAccount, error) {
 	it := a.client.ListServiceAccounts(ctx, &adminpb.ListServiceAccountsRequest{Name: "projects/" + project})
 	var out []ServiceAccount
@@ -189,6 +193,10 @@ func (a liveAdmin) ListServiceAccounts(ctx context.Context, project string) ([]S
 		}
 		if err != nil {
 			return nil, err
+		}
+		if len(out) >= maxIAMItems {
+			slog.Warn("iam: service account list reached defensive item cap", "project", project, "limit", maxIAMItems)
+			return out, nil
 		}
 		out = append(out, ServiceAccount{
 			Email:          sa.GetEmail(),
@@ -256,6 +264,10 @@ func (a liveAdmin) ListRoles(ctx context.Context, parent string) ([]Role, error)
 		}
 		if r.GetDeleted() {
 			continue
+		}
+		if len(out) >= maxIAMItems {
+			slog.Warn("iam: custom role list reached defensive item cap", "parent", parent, "limit", maxIAMItems)
+			return out, nil
 		}
 		out = append(out, fromRole(r))
 	}

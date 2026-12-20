@@ -48,8 +48,8 @@ type Config struct {
 	NoPublicIP      bool
 	Accelerators    []string // "nvidia-tesla-t4 ×1"
 	Image           string
-	Env             map[string]string // container environment
-	IdleTimeout     string            // API duration, "1200s"
+	EnvKeys         []string // container environment variable names (values are never copied)
+	IdleTimeout     string   // API duration, "1200s"
 	RunningTimeout  string
 	IdleAction      string // STOP or SUSPEND; "" for STOP
 	Directories     []Directory
@@ -90,7 +90,7 @@ type Workstation struct {
 	State       string // STATE_RUNNING, STATE_STOPPED, …
 	Reconciling bool
 	Host        string
-	Env         map[string]string
+	EnvKeys     []string // workstation environment variable names (values are never copied)
 	KMSKey      string
 	Source      string // full name of the workstation it was copied from
 	VM          string // the running workstation's VM: "zone/name"

@@ -2,6 +2,7 @@ package pubsub
 
 import (
 	"context"
+	"net/url"
 	"strings"
 	"time"
 
@@ -298,7 +299,7 @@ func fromSubscription(s *ps.Subscription) Subscription {
 func deliveryType(s *ps.Subscription) string {
 	switch {
 	case s.PushConfig != nil && s.PushConfig.PushEndpoint != "":
-		return "push (" + s.PushConfig.PushEndpoint + ")"
+		return "push (" + sanitizePushEndpoint(s.PushConfig.PushEndpoint) + ")"
 	case s.BigqueryConfig != nil && s.BigqueryConfig.Table != "":
 		return "BigQuery (" + s.BigqueryConfig.Table + ")"
 	case s.CloudStorageConfig != nil && s.CloudStorageConfig.Bucket != "":
@@ -308,6 +309,36 @@ func deliveryType(s *ps.Subscription) string {
 	default:
 		return "pull"
 	}
+}
+
+// sanitizePushEndpoint strips credentials, query strings, and fragments from a
+// push webhook URL so embedded secrets (e.g. ?token=...) are never shown or
+// exported.
+func sanitizePushEndpoint(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil || u.Opaque != "" {
+		s, _, _ := strings.Cut(raw, "?")
+		s, _, _ = strings.Cut(s, "#")
+		prefix, rest := "", s
+		if scheme, after, ok := strings.Cut(s, "://"); ok {
+			prefix, rest = scheme+"://", after
+		}
+		auth, path, hasSlash := strings.Cut(rest, "/")
+		if i := strings.LastIndex(auth, "@"); i >= 0 {
+			host := auth[i+1:]
+			if hasSlash {
+				return prefix + host + "/" + path
+			}
+			return prefix + host
+		}
+		return s
+	}
+	u.User = nil
+	u.RawQuery = ""
+	u.ForceQuery = false
+	u.Fragment = ""
+	u.RawFragment = ""
+	return u.String()
 }
 
 func fromSchema(s *ps.Schema) Schema {

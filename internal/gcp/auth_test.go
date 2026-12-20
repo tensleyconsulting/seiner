@@ -273,3 +273,27 @@ func TestFetchEmail(t *testing.T) {
 		})
 	}
 }
+
+func TestFetchEmailRefusesRedirects(t *testing.T) {
+	t.Parallel()
+	targetCalled := false
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		targetCalled = true
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(`{"email":"leak@example.com"}`))
+	}))
+	defer target.Close()
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, target.URL, http.StatusFound)
+	}))
+	defer srv.Close()
+
+	_, err := fetchEmail(context.Background(), oauth2.StaticTokenSource(&oauth2.Token{AccessToken: "secret-token"}), srv.URL)
+	if err == nil {
+		t.Fatal("fetchEmail followed a redirect; want error")
+	}
+	if targetCalled {
+		t.Fatal("redirect target received a request; OAuth token must never be forwarded")
+	}
+}

@@ -6,6 +6,8 @@ import (
 	"image/color"
 	"image/draw"
 	"image/png"
+	"math"
+	"strings"
 	"testing"
 
 	"github.com/tensleyconsulting/seiner/internal/model"
@@ -141,5 +143,39 @@ func TestScalePNG(t *testing.T) {
 	}
 	if _, err := scalePNG([]byte("not a png"), 64, true); err == nil {
 		t.Error("garbage: expected error")
+	}
+}
+
+func TestRasterSVGLimits(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name string
+		w, h float64
+		want bool
+	}{
+		{"valid", 24, 24, true},
+		{"zero", 0, 24, false},
+		{"negative", -1, 24, false},
+		{"nan w", math.NaN(), 24, false},
+		{"nan h", 24, math.NaN(), false},
+		{"inf w", math.Inf(1), 24, false},
+		{"neg inf h", 24, math.Inf(-1), false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if got := validViewBox(tc.w, tc.h); got != tc.want {
+				t.Errorf("validViewBox(%v, %v) = %v, want %v", tc.w, tc.h, got, tc.want)
+			}
+		})
+	}
+
+	var b strings.Builder
+	b.WriteString(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">`)
+	for range maxSVGPaths + 1 {
+		b.WriteString(`<path d="M0 0L1 1"/>`)
+	}
+	b.WriteString(`</svg>`)
+	if _, err := rasterSVG([]byte(b.String()), 32); err == nil {
+		t.Fatal("expected error for SVG exceeding maxSVGPaths")
 	}
 }

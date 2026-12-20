@@ -10,6 +10,7 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/tensleyconsulting/seiner/internal/model"
 	"github.com/tensleyconsulting/seiner/internal/ui/styles"
 )
 
@@ -68,6 +69,7 @@ func (m Model) Entries() []Entry { return m.entries }
 // Add logs text at level. A repeat of the newest entry bumps its count
 // instead of adding a line. A view scrolled back stays where it is.
 func (m *Model) Add(level Level, text string, at time.Time) {
+	text = model.CleanLine(text)
 	w := m.innerWidth()
 	if m.wrapW != w {
 		m.rewrap()

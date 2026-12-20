@@ -62,7 +62,12 @@ func ReadFile(path string) (File, error) {
 	if path == "" {
 		return File{}, os.ErrNotExist
 	}
-	info, err := os.Stat(path)
+	fh, err := os.Open(path)
+	if err != nil {
+		return File{}, err
+	}
+	defer fh.Close()
+	info, err := fh.Stat()
 	if err != nil {
 		return File{}, err
 	}
@@ -72,11 +77,6 @@ func ReadFile(path string) (File, error) {
 	if info.Size() > maxConfigFile {
 		return File{}, fmt.Errorf("%s: %d bytes is over the %d byte limit", path, info.Size(), maxConfigFile)
 	}
-	fh, err := os.Open(path)
-	if err != nil {
-		return File{}, err
-	}
-	defer fh.Close()
 	data, err := io.ReadAll(io.LimitReader(fh, maxConfigFile+1))
 	if err != nil {
 		return File{}, err
